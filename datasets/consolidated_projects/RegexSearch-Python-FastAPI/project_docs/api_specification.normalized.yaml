@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: File Search API
+  description: API for searching files based on matching a given regex against their
+    content.
+  version: 1.0.0
+paths:
+  /search:
+    get:
+      summary: Search files by regex
+      description: Searches files in a specified directory and returns files whose
+        content matches the given regex.
+      parameters:
+      - name: regex
+        in: query
+        required: true
+        description: The regex pattern to match partially against file contents, i.e.
+          some part of the file content must match the regex.
+        schema:
+          type: string
+      - name: directory
+        in: query
+        required: false
+        description: The directory path to search files in, relative to the files
+          root directory.
+        schema:
+          type: string
+      - name: recursive
+        in: query
+        required: false
+        description: Whether to search recursively in subdirectories.
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: A list of files matching the regex, specifying the path relative
+            to the indicated directory.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items:
+                      type: string
+                    description: List of file paths relative to search directory that
+                      match the regex.
+        '400':
+          description: Invalid input, such as malformed regex or inaccessible directory.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error message detailing the issue.
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    description: Error message detailing the server issue.

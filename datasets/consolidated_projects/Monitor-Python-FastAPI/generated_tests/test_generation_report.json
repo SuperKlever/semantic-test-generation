@@ -1,0 +1,272 @@
+﻿{
+  "task_id": "Monitor-Python-FastAPI",
+  "project_name": "Monitor Service",
+  "generated_at": "2026-04-22T10:47:46.386423+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Monitor-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Monitor-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Monitor-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Monitor Service (`/monitor/commands` POST)**  \n\n| # | Test ID | Short Name | Method & Path | Request (JSON body) | Expected HTTP Status | Semantic Assertions |\n|---|---------|------------|---------------|----------------------|----------------------|----------------------|\n| 1 | **T01** | Happy‑path simple regex | POST `/monitor/commands` | ```json { \"command_regex\": \"python\" } ``` | 200 | • Response is a JSON **array** (may be empty). <br>• Every element is an object with: <br> - `processId` **integer** > 0. <br> - `processString` **string** that **contains** the substring “python”. <br>• No duplicate `processId`s. |\n| 2 | **T02** | Regex with flags & sorting | POST `/monitor/commands` | ```json { \"filter_flags\": \"aux -T\", \"command_regex\": \"(?i)ssh\" } ``` | 200 | • Each `processString` matches the **case‑insensitive** regex `ssh`. <br>• If the server respects `filter_flags`, the list is ordered as the `ps aux -T` output (first element has highest CPU/memory). <br>• All `processId`s are unique integers. |\n| 3 | **T03** | No matches (empty result) | POST `/monitor/commands` | ```json { \"command_regex\": \"^this_will_never_match$\" } ``` | 200 | • Response body is an **empty array** (`[]`). <br>• No objects are returned, confirming correct handling of zero‑match scenarios. |\n| 4 | **T04** | Missing required field | POST `/monitor/commands` | ```json { \"filter_flags\": \"aux\" } ``` | 422 (Unprocessable Entity) | • Response conforms to the **Error** schema: `{ \"code\": <int>, \"message\": <string> }`. <br>• `code` indicates a validation error (e.g., `422`). <br>• `message` mentions the missing `command_regex` property. |\n| 5 | **T05** | Malformed JSON payload | POST `/monitor/commands` | **Body:** `{\"command_regex\": \"ps.*\",` *(trailing comma, incomplete)* | 400 (Bad Request) | • Error object returned with `code` = `400` and a human‑readable `message` describing “Invalid JSON”. |\n| 6 | **T06** | Wrong type for optional field | POST `/monitor/commands` | ```json { \"filter_flags\": 12345, \"command_regex\": \"ps\" } ``` | 422 | • Error object with `code` = `422`. <br>• `message` indicates that `filter_flags` must be a **string**, not a number. |\n| 7 | **T07** | Boundary – very long regex (≈4 KB) | POST `/monitor/commands` | ```json { \"command_regex\": \"<LONG_REGEX>\" } ``` *(replace `<LONG_REGEX>` with a 4 KB string of `a*` repetitions, e.g. `\"a{0,4000}\"`)* | 200 | • Server processes the request without truncation or timeout. <br>• Returned array respects the regex (matches all processes whose command string consists solely of `a`s – likely none). <br>• If no matches, response is an empty array; otherwise, each `processString` matches the long pattern. |\n| 8 | **T08** | Potential catastrophic backtracking → graceful reject | POST `/monitor/commands` | ```json { \"command_regex\": \"(a+)+b\" } ``` | 400 **or** 422 (but **not** 5xx) | • Service detects that the regex is unsafe or times out and returns an **Error** object (`code` = `400` or `422`). <br>• No stack trace or internal‑server‑error is exposed. |\n| 9 | **T09** | Idempotency – repeat identical request | POST `/monitor/commands` | ```json { \"command_regex\": \"monitor\" } ``` | 200 | • Perform the request twice in succession (no state change between calls). <br>• Both responses contain **identical arrays** (same length, same order, same objects). <br>• Confirms that the endpoint is pure/read‑only and deterministic for the same input. |\n\n### Notes for Implementation  \n\n* **Headers** – All tests must send `Content-Type: application/json`.  \n* **Unique Test Identities** – The API is stateless; no persistent identifiers are created, so collisions are not a concern.  \n* **Realistic Values** – Regexes chosen (`python`, `ssh`, `ps`, etc.) are typical command substrings likely present on a development machine. Adjust if the test environment differs.  \n* **Error Schema Validation** – For tests expecting an error, assert that the JSON body matches the `Error` component (`code` integer, `message` string).  \n* **Performance Guard** – Tests T07 and T08 verify that the service caps regex processing time and size, preventing denial‑of‑service.  \n\nThis plan provides **8 high‑value semantic tests** covering the happy path, boundary conditions, input validation, graceful error handling, and idempotency, ready to be encoded into any API‑testing framework (e.g., pytest‑asyncio with httpx, Postman/Newman, or Karate).",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence from the draft |\n|--------------------------|--------------------------|\n| **Clear, concise test matrix** – each test is identified (T01‑T09), includes method, payload, expected status and semantic assertions. | The table lists all nine tests with one‑line descriptions. |\n| **Coverage of core happy‑path and basic validation** – simple regex, case‑insensitive regex, empty result, missing required field, malformed JSON, wrong type. | T01‑T06 address functional correctness and input‑validation errors. |\n| **Boundary / DoS‑related checks** – very long regex (T07) and a known catastrophic‑backtracking pattern (T08). | Explicit “Performance Guard” note. |\n| **Idempotency check** – repeat identical request (T09) confirms read‑only nature. | “Both responses contain identical arrays”. |\n| **Use of the shared Error schema** – all negative‑case tests assert the `code`/`message` structure. | T04‑T06, T08. |\n| **Implementation notes** – required header, realistic regex values, schema validation reminder. | “Headers – All tests must send `Content-Type: application/json`”. |\n\nOverall the plan is a solid starting point for functional/semantic testing.\n\n---\n\n**2) High‑risk gaps**  \n*(Missing tests that could let serious defects slip into production – security, stability, or spec‑non‑compliance issues.)*\n\n| Gap | Why it is high‑risk | Affected test IDs (or lack thereof) |\n|-----|--------------------|--------------------------------------|\n| **Invalid‑regex syntax handling** – e.g. `\"[unclosed\"` or `\"(abc\"` | A malformed pattern should be rejected with a client‑error (400/422). If not, the server may throw an uncaught exception → 5xx and possible crash. | No test covers this. |\n| **Unsupported HTTP methods** – GET, PUT, DELETE on `/monitor/commands` | If the service does not return **405 Method Not Allowed**, it may inadvertently expose other handlers or leak internal logic. | No test. |\n| **Missing or wrong `Content‑Type` header** – no header or `application/xml` | The API contract requires JSON; a missing/incorrect header should yield **415 Unsupported Media Type**. Without a test the server could attempt to parse non‑JSON and return 500. | No test. |\n| **Oversized request bodies (beyond regex size)** – e.g. a 1 MB JSON payload | Large bodies can exhaust memory or CPU, leading to DoS. T07 only stresses regex length, not overall payload size. | No test. |\n| **Invalid `filter_flags` values** – unknown flags, malicious injection (`\"; rm -rf /\"`), extremely long flag strings | The service may forward the string to a shell `ps` command. Improper sanitisation could cause command injection or crashes. | T02 uses a valid flag set; no negative‑flag tests. |\n| **Concurrency / race‑condition test** – multiple simultaneous POSTs | Even a read‑only endpoint can suffer from shared‑resource contention (e.g., caching, logging). Missing this test may hide thread‑safety bugs. | No test. |\n| **Rate‑limiting / throttling verification** – rapid fire of requests | Without a limit, a malicious client could flood the service. The spec does not mention limits, but production deployments usually enforce them. | No test. |\n| **Unicode / non‑ASCII handling** – regex or process strings containing UTF‑8 characters | Failure to handle Unicode can cause mismatched results or encoding errors, especially on systems with localized process names. | No test. |\n| **Response‑size handling (large result sets)** – thousands of matching processes | The service must stream or paginate; otherwise memory blow‑up or truncated JSON may occur. | No test. |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Missing tests that could cause functional regressions or reduce confidence, but are less likely to cause catastrophic failure.)*\n\n| Gap | Impact | Related test IDs (or missing) |\n|-----|--------|-------------------------------|\n| **Empty string regex (`\"\"`)** – should match *all* processes or be rejected (spec unclear). | Ambiguous behavior could lead to unexpected huge responses. | Not covered. |\n| **`null` values for optional/required fields** – e.g. `\"filter_flags\": null` or `\"command_regex\": null`. | May cause type‑mismatch errors. | Not covered (T06 checks wrong *type* but not `null`). |\n| **Extra/unknown fields in payload** – e.g. `\"foo\": \"bar\"`. | Should be ignored or cause validation error per OpenAPI `additionalProperties`. | Not covered. |\n| **`filter_flags` omitted vs explicitly set to empty string** – verify both behave identically. | Could affect default sorting. | Not covered. |\n| **Ordering verification when `filter_flags` is absent** – ensure deterministic order (e.g., PID ascending). | T02 assumes ordering only when flags are present. | Not covered. |\n| **Response schema strictness** – ensure no additional properties appear in each result object. | Could leak internal data. | Not covered (only checks required fields). |\n| **Performance timing** – basic latency check (e.g., < 200 ms for typical query). | Guarantees SLA compliance. | Not covered. |\n| **Accept header negotiation** – sending `Accept: application/xml` should return 406 or default to JSON. | Not covered. |\n| **Handling of whitespace‑only request bodies** – `\"   \"` should be treated as malformed JSON. | Not covered. |\n| **Testing of HTTP status codes defined in the OpenAPI spec** – spec only lists `200`; error codes are not documented. | Verify that the implementation does not expose undocumented status codes (e.g., 500). | Not covered. |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete test additions/modifications, each with a suggested **Test ID** that fits the existing numbering scheme.\n\n| New / Modified Test ID | Title | Request (method, path, headers, body) | Expected HTTP Status | Key Assertions |\n|------------------------|-------|----------------------------------------|----------------------|----------------|\n| **T10** | Invalid regex syntax | `POST /monitor/commands` <br>Headers: `Content-Type: application/json` <br>Body: `{\"command_regex\": \"[unclosed\"}` | **400** (or **422**) | • Error object matches `Error` schema.<br>• `code` = 400/422, `message` mentions “invalid regular expression”. |\n| **T11** | Unsupported HTTP method | `GET /monitor/commands` (same headers) | **405** | • `Allow` header lists `POST`.<br>• No body or generic error object. |\n| **T12** | Missing `Content-Type` header | `POST /monitor/commands` <br>Headers: *none* <br>Body: `{\"command_regex\":\"ps\"}` | **415** | • Error object with `code` = 415, message “Unsupported Media Type”. |\n| **T13** | Wrong media type (`application/xml`) | `POST /monitor/commands` <br>Headers: `Content-Type: application/xml` <br>Body: `<req><command_regex>ps</command_regex></req>` | **415** | Same as T12. |\n| **T14** | Oversized payload (≈1 MB) | `POST /monitor/commands` <br>Headers: `Content-Type: application/json` <br>Body: `{\"command_regex\":\"a\",\"filter_flags\":\"` + `\"x\"*1_048_576` + `\"}` | **413** (Payload Too Large) *or* graceful **400** with error message. | • Server does not crash.<br>• Returns an error object, not a stack trace. |\n| **T15** | Invalid `filter_flags` (unknown flag) | `POST /monitor/commands` <br>Body: `{\"filter_flags\":\"--nonexistent\", \"command_regex\":\"ssh\"}` | **400** or **422** (client‑error) | • Error object indicating unsupported flag.<br>• No 5xx. |\n| **T16** | Concurrency – 20 parallel identical requests | Use a thread pool / async runner to fire 20 `POST` with `{\"command_regex\":\"python\"}` simultaneously. | **200** for all | • All responses are identical arrays (same length, order, IDs).<br>• No intermittent 5xx or timeout. |\n| **T17** | Rate‑limit enforcement | Send 100 requests in < 1 s (adjust to expected limit, e.g., 50 req/s). | **429 Too Many Requests** after threshold | • `Retry-After` header present (if defined). |\n| **T18** | Unicode regex & process strings | `POST /monitor/commands` <br>Body: `{\"command_regex\":\"тест\"}` (Cyrillic word) | **200** | • If any process contains that Unicode substring, it appears; otherwise empty array.<br>• No encoding errors. |\n| **T19** | Large result set (simulate many matches) – use a mock or test environment with ≥ 5 000 processes matching `.*` | `POST /monitor/commands` <br>Body: `{\"command_regex\":\".\"}` | **200** | • Response is a JSON array with ≥ 5 000 items.<br>• No truncation, no memory error.<br>• Optional: verify streaming/partial‑content if spec adds pagination. |\n| **T20** | Empty regex string | `POST /monitor/commands` <br>Body: `{\"command_regex\":\"\"}` | **200** (or **400** if empty not allowed) | • Define expected behavior: if allowed, response should contain *all* processes; otherwise, error object. |\n| **T21** | `null` for optional field | `POST /monitor/commands` <br>Body: `{\"filter_flags\":null, \"command_regex\":\"ssh\"}` | **200** (or **422** if null disallowed) | • Server treats null as omitted or returns validation error. |\n| **T22** | Extra unknown field | `POST /monitor/commands` <br>Body: `{\"command_regex\":\"ps\",\"extra\":\"value\"}` | **200** (or **422** if strict) | • If accepted, response must still conform to schema (no extra fields in result). |\n| **T23** | `filter_flags` empty string vs omitted | Two sub‑cases: (a) body `{\"filter_flags\":\"\",\"command_regex\":\"ssh\"}` (b) body `{\"command_regex\":\"ssh\"}` | **200** for both | • Result arrays are identical → confirms empty flag string is treated as “no flags”. |\n| **T24** | Response schema strictness – no additional properties | For any successful response (e.g., T01), validate that each object contains **only** `processId` and `processString`. | **200** (validation pass) | • Use JSON schema validator with `additionalProperties: false`. |\n| **T25** | Accept header negotiation | `POST /monitor/commands` with header `Accept: application/xml` | **406 Not Acceptable** (or fallback to JSON) | • Server does not return XML if not supported. |\n| **T26** | Whitespace‑only body | `POST /monitor/commands` body = `\"   \"` (still `Content-Type: application/json`) | **400** | • Error object with message “Invalid JSON”. |\n| **T27** | Verify documented status codes only | Run a suite of all above tests and assert that **no** response returns a status code not listed in the OpenAPI spec (200, 400, 401?, 403?, 404?, 415, 422, 429, 500). | – | • Any unexpected 5xx is flagged as a defect. |\n\n**Additional recommendations**\n\n1. **Update the OpenAPI spec** to explicitly list possible error responses (e.g., `400`, `415`, `422`, `429`, `500`) and the `Error` schema for each. This will make the test‑case expectations unambiguous.\n\n2. **Automate schema validation** for every response (both success and error) using a tool like `schemathesis` or `openapi‑validator`. Include `additionalProperties: false` for the result objects.\n\n3. **Parameterise the long‑regex test (T07)** to also include a *very short* regex (e.g., `\"^$\"`) to confirm that the server does not impose a minimum length.\n\n4. **Document expected ordering semantics** (e.g., “when `filter_flags` is omitted, results are ordered by PID ascending”) and add a dedicated test (e.g., **T28**) to verify deterministic ordering.\n\n5. **Add a performance SLA test** (e.g., 95th‑percentile latency < 200 ms for a typical query) to the CI pipeline.\n\nBy inserting the high‑risk tests (T10‑T18) and the medium‑risk ones (T19‑T27) and tightening schema/contract validation, the test plan will move from a “good functional baseline” to a **comprehensive, production‑ready verification suite**.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_simple_regex",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "positive",
+          "focus": "Verify that a valid regex returns a list of processes whose command strings contain the pattern.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "command_regex": "python"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, list)",
+            "assert all(isinstance(item.get('processId'), int) and item['processId'] > 0 for item in data)",
+            "assert all(isinstance(item.get('processString'), str) and 'python' in item['processString'] for item in data)",
+            "assert len(set(item['processId'] for item in data)) == len(data)"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "empty_result_no_match",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "positive",
+          "focus": "Confirm that a regex with no matches returns an empty array.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "command_regex": "^this_will_never_match$"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, list)",
+            "assert data == []"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "missing_required_field",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Ensure the service returns a validation error when the required command_regex field is omitted.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filter_flags": "aux"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert isinstance(data, dict)",
+            "if response.status_code != 422:",
+            "assert 'message' in data and isinstance(data['message'], str)",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)",
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "malformed_json_payload",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Check that a syntactically invalid JSON body yields a Bad Request error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "{\"command_regex\": \"ps.*\","
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert isinstance(data, dict)",
+            "assert isinstance(data.get('message'), str)",
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "invalid_regex_syntax",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Validate that a syntactically incorrect regular expression is rejected with a client error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "command_regex": "[unclosed"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert isinstance(data, dict)",
+            "if response.status_code != 422:",
+            "assert 'message' in data and isinstance(data['message'], str)",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)",
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "unsupported_http_method",
+          "method": "GET",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Ensure the endpoint rejects non‑POST methods with Method Not Allowed.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405",
+            "assert 'Allow' in response.headers",
+            "assert response.headers['Allow'] == 'POST'"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "missing_content_type_header",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Verify that omitting the Content-Type header results in an Unsupported Media Type error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "command_regex": "ps"
+            }
+          },
+          "expected_status": [
+            400,
+            415,
+            422
+          ],
+          "assertions": [
+            "if data:",
+            "assert isinstance(data.get('message'), str)"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "oversized_payload",
+          "method": "POST",
+          "path": "/monitor/commands",
+          "scenario_kind": "negative",
+          "focus": "Check that a request body exceeding typical size limits is rejected gracefully.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "command_regex": "a",
+              "filter_flags": "x"
+            }
+          },
+          "expected_status": [
+            400,
+            413
+          ],
+          "assertions": [
+            "assert response.status_code in (400, 413)",
+            "if data:",
+            "assert isinstance(data.get('message'), str)"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Monitor-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

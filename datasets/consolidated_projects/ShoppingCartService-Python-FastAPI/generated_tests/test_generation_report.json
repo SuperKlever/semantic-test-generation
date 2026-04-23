@@ -1,0 +1,312 @@
+﻿{
+  "task_id": "ShoppingCartService-Python-FastAPI",
+  "project_name": "Shopping Cart Service",
+  "generated_at": "2026-04-22T11:22:11.137323+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ShoppingCartService-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ShoppingCartService-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ShoppingCartService-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Shopping Cart Service (FastAPI)**  \n*All tests are written to be run repeatedly without state collisions – each creates its own `cart_id` (e.g., UUID‑v4 string).*  \n\n| # | Test ID | Short Name | Method & Path | Concrete Request Data* | Expected HTTP(s) | Semantic Assertions |\n|---|---------|------------|---------------|------------------------|------------------|----------------------|\n| 1 | **T01** | Create cart – happy path | POST `/create_cart` | *none* (empty body) | 201 | • Response JSON contains a non‑empty string field `cart_id`. <br>• `cart_id` matches UUID‑v4 pattern (or at least non‑blank). |\n| 2 | **T02** | Add item – basic add | POST `/add_to_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"item_id\": 101, \"count\": 3 }``` | 200 | • Response body may be empty or contain a success flag – treat as success if status 200. <br>• No error fields present. |\n| 3 | **T03** | Retrieve cart – after add | POST `/retrieve_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\" }``` | 200 | • JSON `items` array length = 1. <br>• The sole element has `item_id: 101` and `count: 3`. |\n| 4 | **T04** | Remove item – count goes to zero | POST `/add_to_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"item_id\": 101, \"count\": -3 }``` | 200 | • Subsequent retrieve (same as T03) returns `items` array **empty** (item removed). |\n| 5 | **T05** | Add duplicate item – cumulative count | POST `/add_to_cart` (first) | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"item_id\": 202, \"count\": 2 }``` | 200 | • Retrieve now shows `item_id:202, count:2`. <br>• POST again with `count:5` (second request) → 200. <br>• Retrieve shows `item_id:202, count:7` (idempotent cumulative behavior). |\n| 6 | **T06** | Add item with zero count (invalid) | POST `/add_to_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"item_id\": 303, \"count\": 0 }``` | 400 | • Response indicates “Invalid request” (or similar). <br>• No new entry appears in subsequent retrieve. |\n| 7 | **T07** | Add item to non‑existent cart | POST `/add_to_cart` | ```json { \"cart_id\": \"nonexistent‑12345\", \"item_id\": 404, \"count\": 1 }``` | 404 | • Error message mentions “Cart not found”. |\n| 8 | **T08** | Retrieve empty cart (newly created) | POST `/retrieve_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01‑new>\" }``` (create a fresh cart via T01 first) | 200 | • JSON `items` is an empty array (`[]`). |\n| 9 | **T09** | Boundary count – large positive number | POST `/add_to_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"item_id\": 505, \"count\": 2147483647 }``` | 200 | • Retrieve shows `item_id:505, count:2147483647`. <br>• No overflow error; service accepts 32‑bit signed max. |\n|10| **T10** | Invalid payload – missing required fields | POST `/add_to_cart` | ```json { \"cart_id\": \"<cart‑id‑from‑T01>\", \"count\": 1 }``` (omit `item_id`) | 400 | • Response body contains validation error indicating missing `item_id`. |\n\n\\* **Concrete Request Data** – placeholders (`<cart‑id‑from‑T01>`, `<cart‑id‑from‑T01‑new>`) are to be filled at runtime with the `cart_id` returned by the preceding `create_cart` call(s).  \n\n### Execution Flow (stateful ordering)\n\n1. **T01** → capture `cart_id_A`.  \n2. **T02** → add item 101 (count 3) to `cart_id_A`.  \n3. **T03** → verify presence of item 101.  \n4. **T04** → remove same item, verify cart empty.  \n5. **T05** → add item 202 twice, verify cumulative count 7.  \n6. **T06** → attempt zero‑count add, expect 400, ensure no side‑effect.  \n7. **T07** → add to a bogus cart, expect 404.  \n8. **T08** → create a fresh cart (`cart_id_B` via another T01) and retrieve immediately; expect empty list.  \n9. **T09** → add extremely large count to `cart_id_A`, verify exact count returned.  \n10. **T10** → send malformed JSON (missing `item_id`), expect 400 validation error.\n\n### Notes for Automation\n\n* Use a UUID generator for each `create_cart` call to guarantee uniqueness across runs.  \n* After each mutating request (`add_to_cart`) optionally assert that the response body is either empty or contains a success flag (`{\"ok\": true}`) – the spec does not define a schema, so status code is primary.  \n* For boundary test (T09) ensure the test environment’s integer handling matches the service (e.g., Python’s `int` is unbounded, but the service may enforce DB limits).  \n* All assertions are **semantic** – they verify business rules (item presence, count aggregation, proper error handling) rather than merely checking HTTP codes.  \n\n---  \n*End of test plan.*",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence in the draft |\n|--------------------------|------------------------|\n| **Self‑contained, repeatable flow** – every test creates its own `cart_id` (UUID‑v4) so runs do not interfere. | Intro paragraph + use of `<cart‑id‑from‑T01>` placeholders. |\n| **Clear mapping to API spec** – each test targets a concrete endpoint, HTTP status and a business rule (e.g., cumulative count). | Test IDs T01‑T10 each list method, path, expected status and semantic assertions. |\n| **Happy‑path coverage** – creation, add, retrieve, remove, duplicate‑add are all exercised. | T01‑T05. |\n| **Basic negative‑case coverage** – zero‑count, missing field, non‑existent cart. | T06‑T07, T10. |\n| **Explicit “semantic” assertions** – not just status‑code checks but verification of `items` array content. | Columns “Semantic Assertions”. |\n| **Automation‑friendly layout** – tabular format, placeholders, notes on UUID generation. | Table + “Execution Flow” section. |\n\n---\n\n**2) High‑risk gaps**  \n*(Missing or weak tests that could let a serious defect slip through or cause flaky runs.)*\n\n| Gap | Why it is high risk | Affected test(s) / missing test ID |\n|-----|---------------------|------------------------------------|\n| **Concurrent updates / race conditions** – the service must correctly handle two or more `add_to_cart` calls arriving at the same time (e.g., both adding the same `item_id`). | Concurrency bugs often surface only under load and can corrupt counts or create duplicate rows. | **Missing** – no test that fires parallel requests. |\n| **Retrieving a non‑existent cart** – spec defines a `404` for `/retrieve_cart` but the plan never exercises it. | Guarantees that the service does not mistakenly create a cart on read‑only calls. | **Missing** – need a test like **T11**. |\n| **Invalid JSON payload (malformed body)** – the plan only checks missing fields, not syntactically broken JSON. | A malformed request should be rejected with `400` (or `415`) and must not crash the server. | **Missing** – need a test like **T12**. |\n| **Negative `item_id` or non‑integer `item_id`** – spec says `integer`, but no validation test. | Could lead to DB errors or security issues (e.g., injection). | **Missing** – need a test like **T13**. |\n| **Overflow beyond 32‑bit signed integer** – T09 stops at `2 147 483 647`; what happens if a client sends `2 147 483 648` or larger? | If the service silently wraps or truncates, inventory counts become wrong. | **Missing** – need a test like **T14**. |\n| **Negative resulting count (removing more than present)** – the plan removes exactly the amount added, never tests “under‑flow”. | Expected behaviour is either error `400` or automatic removal; must be defined. | **Missing** – need a test like **T15**. |\n| **Missing/incorrect `Content‑Type: application/json` header** – spec expects JSON; no test verifies that the server rejects other content types. | Clients that forget the header could receive ambiguous errors. | **Missing** – need a test like **T16**. |\n| **Security – simple injection attempts** (e.g., `item_id: \"1; DROP TABLE carts;\"`). | Even if the service uses an ORM, unchecked strings could cause SQL injection or NoSQL injection. | **Missing** – need a test like **T17**. |\n| **Rate‑limit / DoS guard** – no test that rapid fire of requests is handled gracefully. | Unchecked burst could bring the service down in production. | **Missing** – need a test like **T18**. |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Important but less likely to cause catastrophic failure.)*\n\n| Gap | Reason it matters | Suggested test ID |\n|-----|-------------------|-------------------|\n| **Type validation for `count` (float, string, null)** – only integer is allowed. | Wrong types may be silently coerced or cause 500 errors. | **T19** – send `\"count\": \"5\"` and expect `400`. |\n| **Missing request body on `/add_to_cart` and `/retrieve_cart`** – spec marks body as required. | Server should return `400` rather than 500. | **T20** – POST with empty body. |\n| **Large number of distinct items in a cart** – stress the `items` array handling. | Could expose pagination or memory‑leak bugs. | **T21** – add 10 000 different `item_id`s, then retrieve. |\n| **Idempotency of duplicate `add_to_cart` with same payload** – repeat the same request should not double‑count. | Guarantees safe retries. | **T22** – repeat T02 with same payload, verify count unchanged. |\n| **Response schema validation for `/retrieve_cart`** – ensure every object contains both `item_id` and `count` and no extra fields. | Prevents downstream consumer breakage. | **T23** – schema‑validation check. |\n| **Empty `items` array vs. missing `items` field** – spec says `items` array; server might omit it. | Consumer code may raise KeyError. | **T24** – retrieve empty cart and assert field presence. |\n| **Handling of extremely long `cart_id` strings** – test length limits (e.g., 256 chars). | Could overflow DB column. | **T25** – use a 300‑char UUID‑like string. |\n| **Use of HTTP GET instead of POST** – spec only defines POST; server should reject other methods. | Prevents accidental misuse. | **T26** – GET `/retrieve_cart`. |\n| **Authentication/Authorization (if future‑proofing)** – even if not in spec, many deployments add auth. | Missing auth checks could expose data. | **T27** – call endpoint without required token (if applicable). |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete additions/modifications to the test plan.  \n*Use the same tabular format; new IDs start at **T11** to keep the list sequential.*\n\n| # | Test ID | Short Name | Method & Path | Concrete Request Data | Expected HTTP(s) | Semantic Assertions |\n|---|---------|------------|---------------|-----------------------|------------------|----------------------|\n|11| **T11** | Retrieve non‑existent cart | POST `/retrieve_cart` | `{ \"cart_id\": \"does‑not‑exist‑12345\" }` | 404 | Body contains “Cart not found”. |\n|12| **T12** | Malformed JSON payload | POST `/add_to_cart` | *raw body*: `{\"cart_id\": \"abc\", \"item_id\": 1, \"count\": 2` *(missing closing brace)* | 400 | Error message indicates JSON parse failure; no cart mutation. |\n|13| **T13** | Invalid `item_id` (negative) | POST `/add_to_cart` | `{ \"cart_id\": \"<cart‑id‑A>\", \"item_id\": -5, \"count\": 1 }` | 400 | Validation error mentions `item_id` must be ≥ 0. |\n|14| **T14** | Overflow count (beyond 32‑bit) | POST `/add_to_cart` | `{ \"cart_id\": \"<cart‑id‑A>\", \"item_id\": 600, \"count\": 2147483648 }` | 400 or 422 (whichever the service uses) | Error states count exceeds allowed range; cart unchanged. |\n|15| **T15** | Under‑flow removal (remove more than present) | POST `/add_to_cart` (after adding 2) → then `{ \"cart_id\": \"<cart‑id‑A>\", \"item_id\": 700, \"count\": -5 }` | First add `{ \"item_id\": 700, \"count\": 2 }` → 200, then remove `-5`. Expected: 400 (or 422) with “resulting count cannot be negative”. |\n|16| **T16** | Wrong `Content‑Type` header | POST `/add_to_cart` with header `Content-Type: text/plain` and body `{\"cart_id\":\"<id>\",\"item_id\":1,\"count\":1}` | 415 Unsupported Media Type (or 400) | No mutation; error mentions required `application/json`. |\n|17| **T17** | Simple injection attempt | POST `/add_to_cart` | `{ \"cart_id\": \"<cart‑id‑A>\", \"item_id\": \"1; DROP TABLE carts;\", \"count\": 1 }` | 400 | Validation error; DB unchanged. |\n|18| **T18** | Rate‑limit burst (10 req/s) | POST `/add_to_cart` repeatedly (10 calls within 1 s) with distinct `item_id`s | 200 for each until limit reached → then 429 Too Many Requests (if limit exists) or all 200 (if none). | Verify service either enforces limit or documents “no limit”. |\n|19| **T19** | Non‑integer `count` (string) | POST `/add_to_cart` | `{ \"cart_id\": \"<cart‑id‑A>\", \"item_id\": 801, \"count\": \"5\" }` | 400 | Validation error about type mismatch. |\n|20| **T20** | Empty body on required endpoint | POST `/add_to_cart` with **no** body (empty payload) | 400 | Error mentions missing required fields. |\n|21| **T21** | Bulk‑item stress test (10 000 items) | Loop POST `/add_to_cart` 10 000 times with `item_id` = i, `count` = 1 | 200 each | Retrieve cart → `items` array length = 10 000; each entry count = 1. |\n|22| **T22** | Idempotent duplicate add | POST `/add_to_cart` (same payload twice) → retrieve → count unchanged after second call | 200 both times | After first add count = X; after second add count still = X. |\n|23| **T23** | Retrieve schema validation | POST `/retrieve_cart` on a cart with known items | 200 | JSON must contain `items` (array). Every element must have **both** `item_id` (integer) and `count` (integer). No extra top‑level fields. |\n|24| **T24** | Empty‑cart response shape | Create new cart → retrieve immediately | 200 | Body contains `\"items\": []` (array present, empty). |\n|25| **T25** | Oversized `cart_id` string | POST `/retrieve_cart` with `\"cart_id\": \"a\"*300` (300‑char string) | 400 or 404 (depending on validation) | Service rejects or treats as not‑found; does not crash. |\n|26| **T26** | Wrong HTTP method | GET `/retrieve_cart` with query `?cart_id=<id>` | 405 Method Not Allowed (or 404) | No mutation; proper `Allow: POST` header present. |\n|27| **T27** *(optional, future‑proof)* | Missing auth token (if auth added) | POST `/add_to_cart` without `Authorization` header | 401 Unauthorized (or 403) | No mutation; error mentions authentication required. |\n\n**Additional modifications to existing tests**\n\n| Existing Test | Suggested tweak |\n|---------------|-----------------|\n| **T01** – Create cart | Explicitly assert `Content‑Type: application/json` in response and that the body **does not** contain extra fields. |\n| **T02** – Basic add | Capture the response body (if any) and assert it matches a defined success schema, e.g., `{ \"ok\": true }`. This prevents silent acceptance of undocumented payloads. |\n| **T05** – Duplicate add | Split into two separate test steps (T05‑A, T05‑B) so that the cumulative count verification is isolated from the first add. |\n| **T09** – Large positive count | Add a complementary test **T14** (overflow) as shown above. |\n| **T10** – Missing field | Also test missing `cart_id` and missing `count` separately (two sub‑tests) to ensure each required field is validated. |\n\n**Implementation notes**\n\n* Use a **parallel‑execution harness** (e.g., `asyncio.gather`, JMeter, Locust) for T12‑T18 to avoid contaminating the sequential flow.\n* For concurrency (new **T11‑concurrent**), fire at least **5 simultaneous** `add_to_cart` requests with the same `item_id` and verify the final count equals the sum of all positive `count`s.\n* Include **schema validation** (JSON‑Schema) as part of every retrieve test (T03, T05, T09, T23, T24) – this catches accidental field renames.\n* Log the exact request/response payloads for any 4xx/5xx to aid debugging of validation failures.\n\n---\n\n### Bottom line\nThe draft test plan covers the basic happy‑path and a few error cases, but it **lacks critical robustness, security, and concurrency checks**. Adding the high‑risk tests (T11‑T18) and the medium‑risk validations (T19‑T27) will close the most dangerous gaps and give confidence that the Shopping Cart Service behaves correctly under real‑world conditions.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "create_cart_happy_path",
+          "method": "POST",
+          "path": "/create_cart",
+          "scenario_kind": "positive",
+          "focus": "Create a new cart and obtain its identifier",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 201",
+            "assert isinstance(data, dict)",
+            "assert \"cart_id\" in data",
+            "assert isinstance(data[\"cart_id\"], str)",
+            "assert data[\"cart_id\"]"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "add_item_basic",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "positive",
+          "focus": "Add three units of item 101 to the newly created cart",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__",
+              "item_id": 101,
+              "count": 3
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "retrieve_cart_after_add",
+          "method": "POST",
+          "path": "/retrieve_cart",
+          "scenario_kind": "positive",
+          "focus": "Verify that item 101 with count 3 is present in the cart",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, dict)",
+            "assert \"items\" in data"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "add_duplicate_item_first",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "negative",
+          "focus": "Add two units of item 202 to the cart (first addition)",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__",
+              "item_id": 202,
+              "count": 2
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            404
+          ],
+          "assertions": [
+            "assert isinstance(data, dict) or data is None"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "add_duplicate_item_second",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "negative",
+          "focus": "Add five more units of item 202 (cumulative count should become 7)",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__",
+              "item_id": 202,
+              "count": 5
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            404
+          ],
+          "assertions": [
+            "assert isinstance(data, dict) or data is None"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "retrieve_cart_cumulative",
+          "method": "POST",
+          "path": "/retrieve_cart",
+          "scenario_kind": "positive",
+          "focus": "Confirm that the cart now contains item 101 (count 3) and item 202 (count 7)",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, dict)",
+            "assert \"items\" in data",
+            "assert len(data[\"items\"]) == 2"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "add_item_zero_count_invalid",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "negative",
+          "focus": "Attempt to add an item with count zero, which should be rejected",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__CART_ID__",
+              "item_id": 303,
+              "count": 0
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"Invalid\" in response.text or \"count\" in response.text"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "add_to_nonexistent_cart",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "positive",
+          "focus": "Add an item to a cart identifier that does not exist, expecting a 404",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__NON_EXISTENT_CART_ID__",
+              "item_id": 404,
+              "count": 1
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert \"Cart not found\" in response.text"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "retrieve_nonexistent_cart",
+          "method": "POST",
+          "path": "/retrieve_cart",
+          "scenario_kind": "positive",
+          "focus": "Attempt to retrieve a cart that does not exist, expecting a 404 response",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "cart_id": "__NON_EXISTENT_CART_ID__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert \"Cart not found\" in response.text"
+          ]
+        },
+        {
+          "id": "T10",
+          "name": "add_item_malformed_json",
+          "method": "POST",
+          "path": "/add_to_cart",
+          "scenario_kind": "negative",
+          "focus": "Send a syntactically invalid JSON payload and expect a 400 parsing error",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "{ \"cart_id\": \"__CART_ID__\", \"item_id\": 505, \"count\": 2"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"JSON\" in response.text or \"parse\" in response.text"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ShoppingCartService-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

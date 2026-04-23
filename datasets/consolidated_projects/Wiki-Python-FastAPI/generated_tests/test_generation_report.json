@@ -1,0 +1,256 @@
+﻿{
+  "task_id": "Wiki-Python-FastAPI",
+  "project_name": "Wiki API",
+  "generated_at": "2026-04-22T11:40:46.352314+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Wiki-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Wiki-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Wiki-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Wiki API (FastAPI)**  \n*All tests are written to be run repeatedly without state collisions – unique identifiers are generated at runtime (e.g., UUID4 or timestamp‑based strings).*  \n\n| ID | Short name | Method & Path |\n|----|------------|---------------|\n| T01 | **Create entry – happy path** | POST `/entries` |\n| T02 | **List includes new entry** | GET `/entries` |\n| T03 | **Retrieve newly created entry** | GET `/entries/{entryId}` |\n| T04 | **Update entry – happy path** | PUT `/entries/{entryId}` |\n| T05 | **Edit history reflects update** | GET `/entries/{entryId}/edits` |\n| T06 | **Repeated identical update creates new edit** | PUT `/entries/{entryId}` (second time) |\n| T07 | **Create entry – missing required field** | POST `/entries` |\n| T08 | **Get non‑existent entry → 404** | GET `/entries/{nonExistingId}` |\n| T09 | **Update non‑existent entry → 404** | PUT `/entries/{nonExistingId}` |\n| T10 | **Create two entries with same title – distinct IDs** | POST `/entries` (twice) |\n\n---\n\n### Detailed Test Cases  \n\n#### T01 – Create entry – happy path  \n- **Request**  \n  - **Method / Path:** `POST /entries`  \n  - **Headers:** `Content‑Type: application/json`  \n  - **Body (JSON):**  \n    ```json\n    {\n      \"title\": \"Test Entry {{uuid}}\",\n      \"content\": \"Initial content for entry {{uuid}}.\",\n      \"createdBy\": \"tester1\"\n    }\n    ```  \n    (`{{uuid}}` = a freshly generated UUID4 string)  \n- **Expected status:** `201 Created`  \n- **Semantic assertions**  \n  1. Response body is valid `Entry` JSON.  \n  2. `id` is a non‑empty string and differs from any previous test run.  \n  3. `title` equals the sent title.  \n  4. `content` equals the sent content.  \n  5. `lastModifiedBy` equals `\"tester1\"`.  \n  6. `lastModifiedAt` parses as ISO‑8601 datetime and is within ±5 s of the request time.  \n\n---\n\n#### T02 – List includes new entry  \n- **Request**  \n  - **Method / Path:** `GET /entries`  \n  - **Headers:** `Accept: text/html`  \n- **Expected status:** `200 OK`  \n- **Semantic assertions**  \n  1. Response is a string (HTML).  \n  2. The HTML contains the exact title created in **T01** (`Test Entry {{uuid}}`).  \n  3. The HTML contains a hyperlink whose `href` ends with `/entries/{{idFromT01}}`.  \n\n---\n\n#### T03 – Retrieve newly created entry  \n- **Request**  \n  - **Method / Path:** `GET /entries/{{idFromT01}}`  \n  - **Headers:** `Accept: text/html`  \n- **Expected status:** `200 OK`  \n- **Semantic assertions**  \n  1. HTML contains the title `\"Test Entry {{uuid}}\"`.  \n  2. HTML contains the original content `\"Initial content for entry {{uuid}}.\"`.  \n  3. HTML shows `\"Created by tester1\"` (or similar contributor label).  \n  4. HTML shows a timestamp that matches `lastModifiedAt` from **T01** (within a few seconds).  \n\n---\n\n#### T04 – Update entry – happy path  \n- **Request**  \n  - **Method / Path:** `PUT /entries/{{idFromT01}}`  \n  - **Headers:** `Content‑Type: application/json`  \n  - **Body (JSON):**  \n    ```json\n    {\n      \"content\": \"Updated content for entry {{uuid}} – version 2.\",\n      \"summary\": \"Added more details\",\n      \"modifiedBy\": \"tester2\"\n    }\n    ```  \n- **Expected status:** `200 OK`  \n- **Semantic assertions**  \n  1. Response JSON conforms to `Entry`.  \n  2. `content` equals the new content.  \n  3. `lastModifiedBy` equals `\"tester2\"`.  \n  4. `lastModifiedAt` is a later datetime than the value from **T01** (strictly greater).  \n\n---\n\n#### T05 – Edit history reflects update  \n- **Request**  \n  - **Method / Path:** `GET /entries/{{idFromT01}}/edits`  \n  - **Headers:** `Accept: text/html`  \n- **Expected status:** `200 OK`  \n- **Semantic assertions**  \n  1. HTML contains a section for the edit just performed (identified by the summary `\"Added more details\"`).  \n  2. The diff block shows the old line (`Initial content for entry …`) removed and the new line (`Updated content for entry …`) added.  \n  3. Contributor name `\"tester2\"` appears next to the edit entry.  \n  4. The edit timestamp is close to the `lastModifiedAt` from **T04**.  \n\n---\n\n#### T06 – Repeated identical update creates new edit  \n- **Request** (second update, same payload as **T04**)  \n  - **Method / Path:** `PUT /entries/{{idFromT01}}`  \n  - **Headers:** `Content‑Type: application/json`  \n  - **Body:** *identical to T04*  \n- **Expected status:** `200 OK`  \n- **Semantic assertions**  \n  1. Response JSON reflects the same content (no change).  \n  2. `lastModifiedAt` is newer than the timestamp from **T04** (ensuring the operation is not a no‑op).  \n  3. GET `/entries/{{idFromT01}}/edits` now returns **at least two** edit entries for this `entryId`.  \n  4. The second edit’s diff may be empty (no line changes) but the summary `\"Added more details\"` and contributor `\"tester2\"` are present, confirming that the system records each update.  \n\n---\n\n#### T07 – Create entry – missing required field (validation)  \n- **Request**  \n  - **Method / Path:** `POST /entries`  \n  - **Headers:** `Content‑Type: application/json`  \n  - **Body:**  \n    ```json\n    {\n      \"content\": \"Orphan content\",\n      \"createdBy\": \"tester3\"\n    }\n    ```  \n    *(title omitted)*  \n- **Expected status:** `422 Unprocessable Entity` (FastAPI validation error)  \n- **Semantic assertions**  \n  1. Response body contains a JSON error object with a `\"detail\"` field mentioning `\"title\"` as required.  \n  2. No new entry is created – a subsequent `GET /entries` does **not** contain `\"Orphan content\"` title.  \n\n---\n\n#### T08 – Get non‑existent entry → 404  \n- **Request**  \n  - **Method / Path:** `GET /entries/nonexistent-{{uuid}}`  \n- **Expected status:** `404 Not Found`  \n- **Semantic assertions**  \n  1. Response body (if any) indicates “Entry not found”.  \n  2. No HTML is returned (or HTML contains a clear 404 message).  \n\n---\n\n#### T09 – Update non‑existent entry → 404  \n- **Request**  \n  - **Method / Path:** `PUT /entries/nonexistent-{{uuid}}`  \n  - **Headers:** `Content‑Type: application/json`  \n  - **Body:**  \n    ```json\n    {\n      \"content\": \"Should not be stored\",\n      \"summary\": \"Attempted edit\",\n      \"modifiedBy\": \"tester4\"\n    }\n    ```  \n- **Expected status:** `404 Not Found`  \n- **Semantic assertions**  \n  1. Response indicates the entry does not exist.  \n  2. No new entry appears in the list after the request.  \n\n---\n\n#### T10 – Create two entries with same title – distinct IDs  \n- **Request A**  \n  - `POST /entries` with title `\"Duplicate Title {{uuid}}\"`, content `\"First version\"`, createdBy `\"tester5\"`.  \n- **Request B** (immediately after A)  \n  - `POST /entries` with **exact same** title `\"Duplicate Title {{uuid}}\"` (same UUID as in A), content `\"Second version\"`, createdBy `\"tester6\"`.  \n- **Expected status:** both `201 Created`.  \n- **Semantic assertions**  \n  1. Each response contains a unique `id` (`idA` ≠ `idB`).  \n  2. `GET /entries` shows two separate links pointing to `/entries/{idA}` and `/entries/{idB}` respectively.  \n  3. Retrieving each entry returns its own content (`\"First version\"` vs `\"Second version\"`), confirming no overwriting occurs.  \n\n---\n\n### Execution Notes  \n\n* **State handling:**  \n  - Tests **T01‑T06** form a stateful chain; keep the `entryId` returned by **T01** and reuse it.  \n  - Tests **T07‑T09** are independent and can run in any order.  \n  - **T10** validates that the service does not enforce title uniqueness; it can be run before or after the main chain.  \n\n* **Timing considerations:**  \n  - When asserting timestamp ordering, allow a small tolerance (±2 seconds) to accommodate test runner latency.  \n\n* **HTML parsing:**  \n  - Simple substring checks are sufficient for the plan, but a robust implementation may use an HTML parser (e.g., BeautifulSoup) to locate elements like `<a href=\"/entries/{{id}}\">`.  \n\n* **Unique identifiers:**  \n  - Use a UUID4 generator (`uuid.uuid4().hex`) or a monotonic test‑run counter to replace `{{uuid}}` placeholders at runtime.  \n\n* **Idempotency / consistency:**  \n  - **T06** demonstrates that repeated updates are not silently ignored; each call creates a new edit record, confirming the API’s consistency model.  \n\n* **Negative‑case validation:**  \n  - **T07‑T09** ensure the service returns proper error codes and messages rather than generic 500 errors.  \n\n---  \n\n**End of Test Plan**.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence in the draft |\n|--------------------------|-----------------------|\n| **Clear happy‑path coverage** – creation, retrieval, update, and edit‑history are exercised end‑to‑end. | T01‑T06 form a logical stateful chain that creates an entry, lists it, updates it, and verifies the history. |\n| **Negative‑case checks** – missing required field, 404 on unknown IDs. | T07 (validation), T08, T09 (resource‑not‑found). |\n| **Idempotency / consistency test** – repeated identical update is verified to generate a new edit record. | T06 explicitly checks that a second PUT creates a new edit entry. |\n| **Duplicate‑title handling** – ensures the service does not silently merge entries. | T10 creates two entries with the same title and checks distinct IDs and content. |\n| **Use of dynamic data** – UUID placeholders guarantee test isolation and repeatability. | All tests reference `{{uuid}}`, `{{idFromT01}}`, etc. |\n| **Semantic assertions** – not only status codes but also content, timestamps, and HTML snippets are validated. | Each test lists concrete assertions (e.g., timestamp ordering, diff block presence). |\n| **Execution notes** – guidance on state handling, timing tolerance, and HTML parsing is provided. | “State handling”, “Timing considerations”, “HTML parsing” sections. |\n\nOverall the plan gives a solid functional baseline for the core CRUD‑style workflow.\n\n---\n\n**2) High‑risk gaps**  \n*(Missing or incorrect tests that could let serious bugs slip into production.)*\n\n| Gap | Why it is high risk | Affected test IDs / missing IDs |\n|-----|---------------------|--------------------------------|\n| **Missing required fields in the update payload** – `summary` and `modifiedBy` are mandatory in `UpdateEntry`, but only a “happy‑path” update is tested. A request without one of these should return `422`. | Could allow malformed updates to be accepted, breaking edit‑history integrity. | **Add T11** – Update entry without `summary`. |\n| **Invalid JSON / malformed request body** – No test sends syntactically broken JSON. FastAPI should return `400 Bad Request`. | Server could raise an uncaught exception (500) instead of a proper client error. | **Add T12** – POST `/entries` with malformed JSON. |\n| **Unsupported Media Type** – Sending a payload with `Content‑Type: application/xml` (or missing header) is not covered. | API must reject with `415`. Missing this test may hide content‑negotiation bugs. | **Add T13** – POST `/entries` with `Content‑Type: application/xml`. |\n| **Invalid `entryId` format** – Path parameter is defined as `string`, but the service may expect a UUID. Supplying a non‑UUID should yield `400` (or `404`). | Could expose internal parsing errors or allow injection attacks. | **Add T14** – GET `/entries/invalid‑id!!`. |\n| **XSS / HTML injection** – Titles or content are rendered as HTML but no test verifies proper escaping. | Unescaped user input could lead to stored XSS in the UI. | **Add T15** – Create entry with `<script>alert(1)</script>` in title/content and verify it is escaped in the HTML response. |\n| **Authentication / Authorization** – The spec does not mention auth, but most real‑world APIs protect write operations. No test checks that unauthenticated requests are rejected. | If auth is later added, the current suite would pass silently, missing a critical security regression. | **Add T16/T17** – Attempt POST/PUT without auth token (expect `401`). |\n| **Concurrency / race condition** – Simultaneous updates to the same entry are not exercised. | Could cause lost updates or corrupt edit history under load. | **Add T18** – Parallel PUTs with different payloads; verify both edits appear and timestamps are ordered. |\n| **Incorrect status code for unsupported HTTP methods** – DELETE, PATCH, etc., are not tested. | API might mistakenly allow destructive operations or return `200` instead of `405`. | **Add T19** – DELETE `/entries/{id}` (expect `405`). |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Important but less likely to cause catastrophic failure.)*\n\n| Gap | Impact | Suggested test ID |\n|-----|--------|-------------------|\n| **Content‑negotiation edge cases** – Accept header missing or set to `application/json` (spec only defines HTML). | May return wrong media type or 406. | T20 – GET `/entries` without `Accept`. |\n| **Pagination / large list handling** – No test for more than one page of entries or for an empty list. | UI could break when the list grows. | T21 – Verify empty list returns valid HTML; T22 – Create 50 entries and check pagination (if applicable). |\n| **Unicode / non‑ASCII characters** – Titles/content with emojis or Cyrillic are not tested. | Encoding bugs could surface. | T23 – Create entry with Unicode characters and verify round‑trip. |\n| **Maximum field length / size limits** – No boundary tests for very long titles or content. | Could cause DB errors or truncation. | T24 – POST with title 1024 chars, content 1 MB. |\n| **Edit‑history ordering** – Tests only check presence, not that newest edit appears first. | UI may display history in reverse order. | T25 – Verify that the edit with the latest timestamp is listed at the top. |\n| **Diff rendering correctness** – Only a simple line‑change diff is verified. Complex diffs (multiple lines, deletions, additions) are not covered. | Diff UI could mis‑represent changes. | T26 – Update entry with multi‑line content and verify diff blocks. |\n| **Response headers** – `Content‑Type`, `Cache‑Control`, `ETag`, `Last‑Modified` are not asserted. | Caching bugs or incorrect MIME types. | T27 – Verify `Content‑Type: text/html; charset=utf-8`. |\n| **Missing optional fields handling** – Sending extra unknown fields in payload is not tested. | API may reject valid requests or silently ignore data. | T28 – POST with an extra `foo` property. |\n| **404 body format consistency** – Tests only check that a message appears, not that it follows a JSON error schema (if any). | Inconsistent error handling across endpoints. | T29 – Verify 404 response body structure for both GET and PUT. |\n| **Rate limiting / DoS protection** – No test for rapid repeated calls. | Service could be overwhelmed. | T30 – Fire 100 rapid POSTs and expect `429` after threshold. |\n| **HTML structure validation** – Only substring checks are used; missing checks for well‑formed HTML (e.g., proper `<title>` tag, `<meta charset>`). | Broken UI rendering. | T31 – Parse response with an HTML parser and assert required elements exist. |\n| **Contributor list on entry view** – Spec mentions “list of contributors” but no test verifies it. | Missing feature could go unnoticed. | T32 – Retrieve entry and assert contributor names appear. |\n| **Edit‑history includes summary** – Already checked for presence, but not that the summary is correctly linked to the edit record. | Summary could be omitted in UI. | T33 – Verify each edit block contains its summary text. |\n\n---\n\n**4) Actionable fixes**\n\nBelow is a concrete set of additions/modifications to close the gaps.  \nEach fix references the test ID that should be created or updated.\n\n| Action | Description | New / Updated Test ID |\n|--------|-------------|-----------------------|\n| **Add validation tests for update payload** | Send a PUT without `summary` and another without `modifiedBy`. Expect `422` with a clear `\"detail\"` mentioning the missing field. | **T11** – Update without `summary`; **T11b** – Update without `modifiedBy`. |\n| **Add malformed‑JSON test** | POST `/entries` with a body like `{ \"title\": \"Bad\", \"content\": \"Oops\" ` (missing closing brace). Expect `400 Bad Request`. | **T12** |\n| **Add unsupported‑media‑type test** | POST `/entries` with `Content‑Type: application/xml` and a simple XML payload. Expect `415 Unsupported Media Type`. | **T13** |\n| **Add invalid‑ID format test** | GET `/entries/abc!@#` (non‑UUID). Expect `400` (or `404` if the service treats it as not found). Verify error body mentions “invalid id”. | **T14** |\n| **Add XSS‑escaping test** | Create an entry where `title` = `<script>alert('xss')</script>` and `content` contains the same. Retrieve via GET `/entries/{id}` and assert the script tags are HTML‑escaped (`&lt;script&gt;`). | **T15** |\n| **Add auth‑required tests** (if auth is introduced) | Attempt POST and PUT without an Authorization header; expect `401 Unauthorized`. Also test with an invalid token (`403`). | **T16** – No token; **T17** – Invalid token. |\n| **Add concurrency test** | Spawn two threads/processes that issue PUTs with different `content` values to the same `entryId` at the same time. After both complete, GET edit history and assert two distinct edit records with correct timestamps and contents. | **T18** |\n| **Add unsupported‑method test** | Send DELETE to `/entries/{id}` and PATCH to `/entries/{id}`. Expect `405 Method Not Allowed`. | **T19** |\n| **Add Accept‑header edge test** | GET `/entries` with no `Accept` header and with `Accept: application/json`. Verify the API returns HTML (default) or `406 Not Acceptable` as appropriate. | **T20** |\n| **Add empty‑list and pagination tests** | Ensure GET `/entries` on a fresh DB returns a valid (empty) HTML page. Then create > 30 entries (or whatever page size is) and verify pagination controls appear and each page contains the correct subset. | **T21** – Empty list; **T22** – Pagination. |\n| **Add Unicode test** | Create an entry with title `\"Тест 🚀\"` and content containing emojis. Retrieve and assert the exact Unicode strings are preserved. | **T23** |\n| **Add length‑boundary tests** | POST with a title of 1024 characters and content of 1 MiB. Expect `201` (or a defined `413 Payload Too Large`). Also test just‑above the limit to verify proper error handling. | **T24** |\n| **Add edit‑history ordering test** | After two updates (T04 & T06), GET `/entries/{id}/edits` and assert the edit with the later `lastModifiedAt` appears first in the HTML. | **T25** |\n| **Add diff‑complexity test** | Update an entry with multi‑line content (add, delete, modify several lines). Verify the diff block correctly marks added (`+`) and removed (`-`) lines. | **T26** |\n| **Add response‑header assertions** | For each GET (HTML) response, assert `Content-Type: text/html; charset=utf-8`, and optionally `Cache-Control: no-store` or presence of `ETag`. | **T27** (extend existing GET tests). |\n| **Add extra‑field tolerance test** | POST `/entries` with an additional field `\"extra\": \"value\"`. Expect `201` and that the extra field is ignored (not stored). | **T28** |\n| **Add consistent 404 body schema test** | Verify that both GET and PUT on non‑existent IDs return a JSON body with fields `{ \"error\": \"Entry not found\", \"code\": 404 }`. | **T29** |\n| **Add rate‑limit test** | Loop 100 POSTs within a short interval; after the configured limit, expect `429 Too Many Requests`. | **T30** |\n| **Add HTML‑structure validation** | Parse the HTML response with BeautifulSoup (or similar) and assert presence of `<html>`, `<head>`, `<title>`, and a `<meta charset=\"utf-8\">`. | **T31** |\n| **Add contributor‑list verification** | GET `/entries/{id}` and assert that a contributors section lists `\"tester1\"` and `\"tester2\"` after the updates. | **T32** |\n| **Add summary‑in‑history verification** | In the edit‑history page, assert that each edit block contains its `summary` text (e.g., “Added more details”). | **T33** |\n\n**Implementation notes**\n\n* Keep the existing stateful chain (T01‑T06) unchanged; add the new tests **after** the chain so they can reuse `entryId` from T01.\n* For concurrency (T18) use a thread pool or async tasks with a barrier to start both PUTs at the same moment.\n* For XSS (T15) and Unicode (T23) ensure the test runner does not auto‑escape strings before sending them.\n* When adding pagination tests, first query the API for a `pageSize` value (if documented) or assume a reasonable default (e.g., 20) and verify the number of entries per page.\n* If authentication is later introduced, the auth‑related tests will become mandatory; otherwise they can be marked “optional”.\n\nBy incorporating these high‑ and medium‑risk tests, the test suite will move from “basic functional coverage” to a **robust, security‑aware, and production‑ready** validation set for the Wiki API.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "create_entry_success",
+          "method": "POST",
+          "path": "/entries",
+          "scenario_kind": "positive",
+          "focus": "Create a new wiki entry with valid data",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "title": "__TITLE__",
+              "content": "__CONTENT__",
+              "createdBy": "tester1"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 201",
+            "assert isinstance(data, dict)",
+            "assert 'id' in data and isinstance(data['id'], str) and data['id']",
+            "assert data['lastModifiedBy'] == 'tester1'",
+            "assert 'lastModifiedAt' in data"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "list_entries_contains_created",
+          "method": "GET",
+          "path": "/entries",
+          "scenario_kind": "positive",
+          "focus": "Verify the newly created entry appears in the HTML list",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "get_entry_success",
+          "method": "GET",
+          "path": "/entries/{entryId}",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the created entry and verify its content",
+          "request": {
+            "path_parameters": {
+              "entryId": "__ENTRY_ID__"
+            },
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "update_entry_success",
+          "method": "PUT",
+          "path": "/entries/{entryId}",
+          "scenario_kind": "positive",
+          "focus": "Update the entry content with a summary and a different author",
+          "request": {
+            "path_parameters": {
+              "entryId": "__ENTRY_ID__"
+            },
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "content": "__UPDATED_CONTENT__",
+              "summary": "Added more details",
+              "modifiedBy": "tester2"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert data['lastModifiedBy'] == 'tester2'",
+            "assert 'lastModifiedAt' in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "edit_history_reflects_update",
+          "method": "GET",
+          "path": "/entries/{entryId}/edits",
+          "scenario_kind": "positive",
+          "focus": "Confirm the edit history shows the recent update with diff and metadata",
+          "request": {
+            "path_parameters": {
+              "entryId": "__ENTRY_ID__"
+            },
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "create_entry_missing_title",
+          "method": "POST",
+          "path": "/entries",
+          "scenario_kind": "negative",
+          "focus": "Validate that creating an entry without a required title fails",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "content": "Orphan content",
+              "createdBy": "tester3"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "get_nonexistent_entry_404",
+          "method": "GET",
+          "path": "/entries/{entryId}",
+          "scenario_kind": "positive",
+          "focus": "Request a non‑existent entry and expect a 404 response",
+          "request": {
+            "path_parameters": {
+              "entryId": "nonexistent-__UNIQUE_STRING__"
+            },
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert 'Entry not found' in response.text or 'Entry not found' in response.json().get('detail', '')"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "update_nonexistent_entry_404",
+          "method": "PUT",
+          "path": "/entries/{entryId}",
+          "scenario_kind": "negative",
+          "focus": "Attempt to update a non‑existent entry and verify a 404 error",
+          "request": {
+            "path_parameters": {
+              "entryId": "nonexistent-__UNIQUE_STRING__"
+            },
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "content": "Should not be stored",
+              "summary": "Attempted edit",
+              "modifiedBy": "tester4"
+            }
+          },
+          "expected_status": [
+            404
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert 'Entry not found' in response.text or 'Entry not found' in response.json().get('detail', '')"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Wiki-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

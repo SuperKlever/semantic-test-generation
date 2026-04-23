@@ -1,0 +1,289 @@
+﻿{
+  "task_id": "Recipes-Python-FastAPI",
+  "project_name": "Recipe Sharing App API",
+  "generated_at": "2026-04-22T11:03:20.375781+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Recipes-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Recipes-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Recipes-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Recipe Sharing App (FastAPI)**  \n*All tests are written to be run sequentially in a fresh test environment.  \nUnique identifiers are generated with a UUID‑based suffix to avoid state collisions.*\n\n| ID | Short name | Method & Path | Concrete request data | Expected status | Semantic assertions |\n|----|------------|---------------|-----------------------|-----------------|----------------------|\n| **T01** | **Upload valid recipe** | `POST /recipes/upload` | ```json\\n{ \"title\": \"TestRecipe_{{uuid}}\", \"ingredients\": [\"Flour\",\"Sugar\",\"Eggs\"], \"instructions\": \"Mix and bake 30 min.\" }\\n``` | 201 | • Response body conforms to `Recipe` schema.<br>• `id` is a non‑empty string.<br>• `title` equals the sent title.<br>• `ingredients` array length = 3 and matches input.<br>• `avgRating` is `null`.<br>• `comments` is an empty array. |\n| **T02** | **Retrieve newly‑uploaded recipe (HTML)** | `GET /recipes/{{recipeId}}` (use `id` from T01) | *Headers:* `Accept: text/html` | 200 | • Response `Content‑Type` is `text/html`.<br>• HTML contains the exact recipe title, each ingredient, and the instructions text.<br>• No rating block is shown (or shows “No ratings yet”).<br>• No comment block is present. |\n| **T03** | **Add a comment** | `POST /recipes/{{recipeId}}/comments` | ```json\\n{ \"comment\": \"Delicious, will make again!\" }\\n``` | 201 | • Empty body or `{}` is acceptable (no payload required beyond status).<br>• Subsequent `GET /recipes/{{recipeId}}` (HTML) contains the comment text exactly as submitted. |\n| **T04** | **Add a single rating (mid‑range)** | `POST /recipes/{{recipeId}}/ratings` | ```json\\n{ \"rating\": 3 }\\n``` | 201 | • After the call, `GET /recipes/{{recipeId}}` (HTML) shows an average rating of **3.0** (rounded to one decimal).<br>• Rating count displayed equals **1**. |\n| **T05** | **Boundary ratings & average calculation** | *Step 1:* `POST /recipes/{{recipeId}}/ratings` → `{ \"rating\": 1 }`<br>*Step 2:* `POST /recipes/{{recipeId}}/ratings` → `{ \"rating\": 5 }` | 201 for each POST | 201 for each POST | • After both posts, `GET /recipes/{{recipeId}}` (HTML) shows average rating **3.0** ( (3 + 1 + 5) / 3 ).<br>• Rating count displayed equals **3**.<br>• No rating value is truncated – the average is shown with one decimal place. |\n| **T06** | **Reject out‑of‑range rating** | `POST /recipes/{{recipeId}}/ratings` | ```json\\n{ \"rating\": 0 }\\n``` | 400 | • Response body (JSON) contains an error field/message indicating *“rating must be between 1 and 5”* (or similar).<br>• No new rating is recorded – average rating remains **3.0** and count stays **3**. |\n| **T07** | **Reject recipe upload with missing required field** | `POST /recipes/upload` | ```json\\n{ \"title\": \"InvalidRecipe_{{uuid}}\", \"ingredients\": [\"Water\"] }\\n``` *(no `instructions`)* | 400 | • Error response mentions the missing `instructions` property.<br>• No recipe is created – a subsequent `GET /recipes` does **not** list the invalid title. |\n| **T08** | **Overview page reflects newly added recipe** | `GET /recipes` | *Headers:* `Accept: text/html` | 200 | • HTML overview contains a hyperlink or text node with the title from **T01** (`TestRecipe_{{uuid}}`).<br>• The link’s `href` points to `/recipes/{{recipeId}}` returned in T01.<br>• No duplicate entries for the same recipe ID. |\n\n### Execution notes\n1. **UUID generation** – replace `{{uuid}}` with a freshly generated UUID (e.g., `python -c \"import uuid,sys;print(uuid.uuid4())\"`).  \n2. **Stateful flow** – Tests T01 → T05 share the same `recipeId`; they must be executed in order.  \n3. **Content‑negotiation** – When `Accept: text/html` is sent, the service must return HTML; otherwise JSON is expected (used in upload/ratings responses).  \n4. **Idempotency check** – Rating a recipe multiple times is allowed; the test verifies that each rating contributes to the average rather than overwriting previous values.  \n5. **Boundary handling** – Rating values 1 and 5 are the exact limits; confirming they are accepted proves the `minimum`/`maximum` constraints are enforced.  \n6. **Semantic focus** – Assertions go beyond status codes: they validate data integrity (fields, types), business rules (average rating calculation, comment persistence), and UI representation (HTML contains expected strings).  \n\n*End of test plan.*",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence in the draft |\n|--------------------------|------------------------|\n| **Clear, deterministic data** – every test uses a UUID suffix, guaranteeing unique titles/IDs and preventing cross‑run collisions. | `{{uuid}}` placeholders in T01, T07, T08. |\n| **End‑to‑end flow** – the plan uploads a recipe, then exercises comment, rating and overview endpoints in a realistic user journey. | T01 → T05 → T08. |\n| **Semantic assertions** – not only status codes but also schema validation, HTML content checks, and business‑rule verification (average rating, comment persistence). | “Response body conforms to `Recipe` schema”, “HTML contains the exact recipe title”, “average rating 3.0”. |\n| **Boundary testing for ratings** – explicit min/max values (1 and 5) and average‑calculation verification. | T05, T06. |\n| **Negative‑case for upload** – missing required field returns 400. | T07. |\n| **Explicit execution notes** – UUID generation, content‑negotiation, stateful ordering. | “Stateful flow – Tests T01 → T05 share the same `recipeId`”. |\n\nOverall the plan is well‑structured, readable and covers the happy‑path for the core CRUD‑like operations.\n\n---\n\n**2) High‑risk gaps**  \n*(Missing tests that, if left unchecked, could cause a production‑show‑stopper or a security breach.)*\n\n| Gap | Why it is high risk | Affected test IDs / missing IDs |\n|-----|---------------------|--------------------------------|\n| **404 handling for invalid `recipeId`** – no test verifies that the API returns `404` for a non‑existent recipe on GET, POST /comments, POST /ratings. | Clients may receive 200 with misleading data or an internal error, breaking UI navigation. | Missing – should be **T09** (GET invalid ID) and **T10/T11** (comment/rating on invalid ID). |\n| **Malformed JSON / invalid Content‑Type** – no test sends syntactically broken JSON or a wrong `Content‑Type` (e.g., `text/plain`). | Server may raise 500 or accept garbage, leading to data corruption. | Missing – **T12** (POST /recipes/upload with broken JSON) and **T13** (POST with `Content‑Type: text/plain`). |\n| **XSS / HTML injection** – the plan never checks that user‑supplied strings are escaped in the HTML responses. | An attacker could inject `<script>` tags via title, comment, or ingredient, compromising all clients. | Missing – **T14** (Upload recipe with `<script>` in title) and **T15** (Comment with script). |\n| **Rate‑limiting / DoS protection** – no test simulates rapid repeated calls (e.g., 100 ratings in < 1 s). | Unchecked, the service could be overwhelmed, causing outages. | Missing – **T16** (Burst of rating POSTs). |\n| **Authentication / Authorization** – the spec does not mention auth, but most real APIs require it. If auth is later added, the current plan would pass without a token, masking a future regression. | Unauthorized users could create/modify content. | Missing – **T17** (Attempt upload without auth token). |\n| **Incorrect handling of unsupported HTTP methods** – no test ensures the API returns `405 Method Not Allowed` for e.g., `PUT /recipes/{id}`. | Mis‑implemented routing could expose unintended behavior. | Missing – **T18** (PUT /recipes/{id}). |\n| **Server‑error path (500)** – the plan never forces a 500 (e.g., DB outage) to verify graceful error messages. | Clients may see raw stack traces. | Missing – **T19** (Simulated DB failure on GET /recipes). |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Important but less likely to cause immediate failure; they affect data quality, usability, or future extensibility.)*\n\n| Gap | Impact | Suggested new test IDs |\n|-----|--------|------------------------|\n| **Missing `Accept` header fallback** – only HTML is tested; the spec allows JSON for some endpoints but the plan never requests JSON for `/recipes/{id}`. | Clients that request JSON may receive HTML or an error. | **T20** (GET /recipes/{id} with `Accept: application/json`). |\n| **Empty or missing `ingredients` array** – no test for uploading a recipe with an empty ingredients list (business rule may forbid it). | Could create unusable recipes. | **T21** (Upload with `ingredients: []`). |\n| **Non‑string ingredient values** – test that type validation rejects numbers or objects. | Data inconsistency. | **T22** (Upload with `ingredients: [123, true]`). |\n| **Rating as non‑integer (float or string)** – spec says integer; not tested. | Might be silently truncated or cause DB errors. | **T23** (POST rating with `\"rating\": \"5\"` or `5.5`). |\n| **Comment length limits / empty comment** – no test for empty string or overly long comment. | UI overflow or DB field overflow. | **T24** (Empty comment) and **T25** (Comment > 1000 chars). |\n| **Duplicate rating from same user** – if the business rule is “one rating per user”, the plan does not verify that duplicate submissions are either rejected or aggregated correctly. | Inflated averages. | **T26** (Two ratings from same user ID). |\n| **Pagination / sorting on overview** – `/recipes` may eventually support query params (`?page=2&sort=rating`). Not covered. | Large data sets could break UI. | **T27** (GET /recipes?page=2). |\n| **Response‑time / performance check** – no SLA verification (e.g., < 200 ms). | Poor user experience under load. | **T28** (Measure latency of GET /recipes). |\n| **Cache‑control / ETag headers** – not verified for GET endpoints. | Unnecessary bandwidth usage. | **T29** (Check `Cache‑Control` header). |\n| **Content‑type mismatch in responses** – e.g., GET /recipes returns `text/html` but the plan never asserts the header value exactly. | Clients may mis‑interpret payload. | Add explicit header check to existing GET tests. |\n| **Invalid `recipeId` format (non‑UUID string)** – test that malformed path parameters return 400/404 rather than 500. | Input validation gap. | **T30** (GET /recipes/invalid-id). |\n| **Large payloads** – uploading a recipe with > 10 KB ingredients/instructions. | Potential DoS or DB truncation. | **T31** (Upload with huge instruction text). |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete, prioritized actions that close the gaps while keeping the existing structure intact.\n\n| Action | Description | Related existing test(s) to extend / new test ID |\n|--------|-------------|-----------------------------------------------|\n| **Add 404 validation** | After T01, generate a random UUID that was never used and call GET `/recipes/{random}`; expect 404. Also POST comment/rating to that ID and expect 404. | New **T09** (GET invalid ID) and **T10/T11** (comment/rating invalid ID). |\n| **Validate malformed JSON & wrong Content‑Type** | Send a payload missing a closing brace and a request with `Content‑Type: text/plain`. Expect 400 (or 415 for wrong media type). | New **T12** (broken JSON) and **T13** (wrong Content‑Type). |\n| **XSS protection test** | Upload a recipe where `title` = `<script>alert(1)</script>` and verify that the HTML response escapes the tags (e.g., `&lt;script&gt;`). Repeat for a comment. | New **T14** (XSS in title) and **T15** (XSS in comment). |\n| **Rate‑limit stress test** | Loop 100 POST `/recipes/{id}/ratings` with a 10 ms pause; assert that after a configurable threshold the server returns 429 Too Many Requests. | New **T16** (burst rating). |\n| **Auth‑required test (future‑proof)** | If the API later adds auth, a request without a token should return 401. Implement now with a placeholder token header that can be toggled. | New **T17** (upload without auth). |\n| **Unsupported method check** | Send a `PUT /recipes/{id}` (or `DELETE /recipes`) and assert 405. | New **T18**. |\n| **Simulated server error** | Mock the data layer (or use a test flag) to force an exception on GET `/recipes`; verify response is 500 with a generic error body, not a stack trace. | New **T19**. |\n| **JSON response for single recipe** | Extend T02 to also request `Accept: application/json` and assert the body matches the `Recipe` schema (including `avgRating`, `comments`). | New **T20** (GET JSON). |\n| **Empty ingredients validation** | Attempt to upload a recipe with `ingredients: []`; expect 400 with a message about at least one ingredient. | New **T21**. |\n| **Ingredient type validation** | Upload with non‑string items in `ingredients`; expect 400. | New **T22**. |\n| **Non‑integer rating validation** | POST rating with `\"5\"` (string) and `5.5`; expect 400. | New **T23**. |\n| **Comment length limits** | Send an empty comment (`\"\"`) and a comment > 1000 chars; expect 400 for both (or defined limit). | New **T24/T25**. |\n| **Duplicate rating rule** | If the business rule is “one rating per user”, create a user token, rate 4, then rate 5 with same token; expect 409 or that the second rating is ignored. | New **T26**. |\n| **Pagination test** | Call `/recipes?page=2&size=10` (or whatever defaults) and verify that the returned HTML contains only the expected slice and includes navigation links. | New **T27**. |\n| **Performance SLA** | Wrap GET `/recipes` in a timer; assert response time ≤ 200 ms in the CI environment. | New **T28**. |\n| **Cache‑control header check** | Verify that GET `/recipes/{id}` includes `Cache-Control: public, max-age=...` and an `ETag`. | New **T29**. |\n| **Malformed path‑parameter test** | GET `/recipes/not-a-uuid` and expect 400 (or 404) rather than 500. | New **T30**. |\n| **Large payload test** | Upload a recipe with a 50 KB instruction block; expect 201 and that the stored text is unchanged (or a defined max‑size error). | New **T31**. |\n| **Add explicit header assertions to existing GET tests** | In T02, T04‑T06, assert `Content-Type` exactly equals `text/html; charset=utf-8` (or whatever spec). | Extend T02, T04‑T06. |\n| **Add cleanup step** | After the suite, delete the created recipe (if DELETE endpoint exists) or reset the test DB to guarantee isolation for subsequent runs. | Add to execution notes. |\n\n**Prioritisation (quick win → critical):**  \n1. T09‑T11 (404 handling) – prevents silent failures.  \n2. T12‑T13 (malformed JSON/Content‑Type) – catches input‑validation bugs.  \n3. T14‑T15 (XSS) – security‑critical.  \n4. T16 (rate‑limit) – protects against DoS.  \n5. T20 (JSON GET) – ensures API contract for programmatic clients.  \n6. T21‑T23 (ingredients & rating type validation) – data‑quality.  \n7. T24‑T25 (comment length) – UI stability.  \n8. T26 (duplicate rating rule) – business‑logic correctness.  \n9. T27‑T31 (pagination, performance, caching, large payload) – scalability.  \n10. T17‑T19 (auth, unsupported methods, server‑error) – future‑proofing.\n\nImplementing these fixes will turn the solid “happy‑path” plan into a comprehensive, risk‑based test suite that validates correctness, security, robustness, and scalability of the Recipe Sharing App API.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "upload_valid_recipe",
+          "method": "POST",
+          "path": "/recipes/upload",
+          "scenario_kind": "positive",
+          "focus": "Create a new recipe with all required fields.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "title": "__UNIQUE_STRING__",
+              "ingredients": [
+                "Flour",
+                "Sugar",
+                "Eggs"
+              ],
+              "instructions": "Mix and bake 30 min."
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert isinstance(data, dict)",
+            "assert isinstance(data.get('id'), str) and data['id']",
+            "assert data['ingredients'] == ['Flour', 'Sugar', 'Eggs']",
+            "assert data['instructions'] == 'Mix and bake 30 min.'",
+            "assert data.get('avgRating') is None",
+            "assert data.get('comments') == []"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "upload_missing_instructions",
+          "method": "POST",
+          "path": "/recipes/upload",
+          "scenario_kind": "negative",
+          "focus": "Reject recipe creation when required field is absent.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "title": "__UNIQUE_STRING__",
+              "ingredients": [
+                "Water"
+              ]
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'instructions' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "get_recipe_html",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the newly created recipe as HTML.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/html')",
+            "assert 'Flour' in response.text",
+            "assert 'Sugar' in response.text",
+            "assert 'Eggs' in response.text",
+            "assert 'Mix and bake 30 min.' in response.text",
+            "assert 'No ratings yet' in response.text or 'avgRating' not in response.text.lower()",
+            "assert 'Comments' not in response.text or 'No comments' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "get_invalid_recipe_404",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "negative",
+          "focus": "Ensure 404 is returned for a non‑existent recipe.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Accept": "text/html"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            404,
+            422
+          ],
+          "assertions": [
+            "assert 'recipe not found' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "add_comment_success",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "positive",
+          "focus": "Add a comment to the recipe and verify persistence.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "comment": "Delicious, will make again!"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 201"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "add_comment_xss_escaped",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "positive",
+          "focus": "Ensure user‑supplied HTML is escaped in the response.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "comment": "<script>alert(1)</script>"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 201"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "add_rating_valid",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "positive",
+          "focus": "Submit a valid rating and verify average calculation.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "rating": 3
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 201"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "add_rating_out_of_range",
+          "method": "GET",
+          "path": "/recipes",
+          "scenario_kind": "negative",
+          "focus": "Reject a rating outside the allowed range.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "rating": 0
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'rating must be between 1 and 5' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "upload_malformed_json",
+          "method": "POST",
+          "path": "/recipes/upload",
+          "scenario_kind": "negative",
+          "focus": "Ensure the server returns 400 for invalid JSON payloads.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json",
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": "{ \"title\": \"Bad\" \"ingredients\": [] }"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'invalid json' in response.text.lower() or 'parse error' in response.text.lower()"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Recipes-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

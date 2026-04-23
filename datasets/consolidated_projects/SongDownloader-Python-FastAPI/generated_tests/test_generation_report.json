@@ -1,0 +1,275 @@
+﻿{
+  "task_id": "SongDownloader-Python-FastAPI",
+  "project_name": "SongDownloader",
+  "generated_at": "2026-04-22T11:25:31.523026+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\SongDownloader-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\SongDownloader-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\SongDownloader-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – SongDownloader `/download` endpoint**  \n*FastAPI implementation, OpenAPI 3.0.3*  \n\n| # | Test ID | Short Name | Method & Path | Concrete Request (JSON) | Expected HTTP(s) | Semantic Assertions |\n|---|---------|------------|---------------|--------------------------|------------------|----------------------|\n| 1 | **T01** | Happy‑Path Download | **POST** `/download` | `{ \"filename\": \"test_song_{{uuid}}.mp3\" }`<br>*(file created in test‑setup under `/var/songs` with known content, e.g. 1 MiB of random audio data)* | **200** | • `Content‑Type` = `audio/mpeg` <br>• `Content‑Length` equals the exact size of the file on disk <br>• Response body bytes **exactly** match the file’s SHA‑256 hash (pre‑computed in setup) <br>• Streaming flag (`response.is_streaming` in FastAPI test client) is **True** |\n| 2 | **T02** | Missing‑File 404 | **POST** `/download` | `{ \"filename\": \"nonexistent_{{uuid}}.mp3\" }` | **404** | • Body may be empty or contain a JSON error message – assert that it **does not** contain a binary payload <br>• `Content‑Type` is `application/json` (or default) – not `audio/mpeg` |\n| 3 | **T03** | Malformed JSON → 400 | **POST** `/download` | *Raw payload* `\"{ filename: \\\"noquotes.mp3\\\" }\"` (invalid JSON) | **400** | • Response body contains a clear validation error (FastAPI `detail` field) <br>• No `audio/mpeg` payload is returned |\n| 4 | **T04** | Empty Filename → 400 | **POST** `/download` | `{ \"filename\": \"\" }` | **400** | • Server returns a validation error indicating “filename must not be empty” (or similar) <br>• `Content‑Type` = `application/json` |\n| 5 | **T05** | Path‑Traversal Attempt → 400 | **POST** `/download` | `{ \"filename\": \"../../etc/passwd\" }` | **400** (or **404** if the server normalises then fails) | • Request is rejected before filesystem access <br>• No file data is streamed <br>• Error message mentions “invalid filename” or “outside allowed directory” |\n| 6 | **T06** | Over‑Length Filename → 400 | **POST** `/download` | `{ \"filename\": \"{{'a'*300}}.mp3\" }` *(300‑character name, exceeding typical OS limits)* | **400** | • Validation error indicating “filename too long” (or generic 400) <br>• No streaming payload |\n| 7 | **T07** | Idempotent Re‑download | **POST** `/download` (twice) | First request: `{ \"filename\": \"test_song_{{uuid}}.mp3\" }`<br>Second request (immediately after): same payload | **200** for both | • Both responses have identical `Content‑Length` and identical SHA‑256 hash of the body <br>• No side‑effects observed on the server (e.g., file modification timestamps unchanged) |\n| 8 | **T08** | Ignoring Unknown Fields | **POST** `/download` | `{ \"filename\": \"test_song_{{uuid}}.mp3\", \"extra\": \"ignored\", \"meta\": { \"foo\": 1 } }` | **200** | • Download succeeds exactly as in T01 (same content, same length) <br>• Server does **not** error on extra keys – they are silently ignored |\n| 9 | **T09** | Content‑Type Strictness | **POST** `/download` | `{ \"filename\": \"test_song_{{uuid}}.mp3\" }` | **200** | • `Content‑Type` header is **exactly** `audio/mpeg` (no charset suffix) <br>• No additional `Content‑Disposition` header unless explicitly required (assert its absence) |\n\n### General Test‑Setup Guidelines\n1. **Unique identifiers** – generate a UUID (or timestamp) per test run and embed it in the filename (`test_song_<uuid>.mp3`).  \n2. **File creation** – before the suite runs, write a deterministic binary file (e.g., 1 MiB of pseudo‑random bytes) to `/var/songs/<generated‑name>`. Store its size and SHA‑256 hash for later assertions.  \n3. **Cleanup** – after the suite, delete all generated test files to avoid polluting the server.  \n4. **Client** – use FastAPI’s `TestClient` (or any HTTP client) with `stream=True` to verify that the response is streamed, not fully buffered.  \n5. **Idempotency check** – after the two downloads in T07, optionally stat the file on disk and assert that `st_mtime` has not changed.  \n\n### Why These Tests Matter\n- **T01** validates the core business rule: correct file is streamed with proper MIME type.  \n- **T02‑T06** cover the full error‑space (missing resource, malformed payload, validation constraints, security‑related path traversal).  \n- **T07** confirms that the endpoint is pure‑read and safe to call repeatedly – essential for client retry logic.  \n- **T08** ensures the API is tolerant of forward‑compatible payloads (common in loosely‑typed JSON clients).  \n- **T09** guarantees strict content‑type compliance, which downstream players rely on for correct decoding.  \n\nAll tests are **implementation‑ready**: copy the table into a test framework (pytest, unittest, etc.), replace `{{uuid}}` with a runtime‑generated value, and execute against the running FastAPI service.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Clear mapping to the OpenAPI contract** – each test references a concrete response code and payload type. | Guarantees that the public spec is exercised. |\n| **Deterministic data preparation** – UUID‑based filenames, pre‑computed SHA‑256, known file size. | Makes assertions repeatable and eliminates flaky “file‑not‑found” failures. |\n| **Coverage of the main error‑space** – 404, 400 (malformed JSON, empty filename, path‑traversal, over‑length name). | Catches the most common client‑side misuse. |\n| **Idempotency check (T07)** – verifies that the endpoint is pure‑read and does not mutate the file. | Essential for retry logic in real‑world clients. |\n| **Forward‑compatibility test (T08)** – ensures extra JSON fields are ignored. | Prevents breaking changes when the payload evolves. |\n| **Strict MIME‑type assertion (T09)** – validates that downstream players receive exactly `audio/mpeg`. | Guarantees interoperability with media players. |\n| **Good “setup/teardown” guidance** – unique filenames, cleanup, streaming flag check. | Provides a solid foundation for an automated CI run. |\n\nOverall the draft is a solid starting point for functional validation of the happy‑path and basic input validation.\n\n---\n\n**2) High‑Risk Gaps**  \n*(Missing or insufficient tests that could let a serious defect slip into production – security, reliability, or contract‑breaking issues.)*\n\n| Gap | Affected Test ID(s) | Why it is high risk |\n|-----|---------------------|----------------------|\n| **Path‑traversal & symlink attacks not fully covered** – only a single `../../etc/passwd` case, no URL‑encoded, double‑encoded, or symlink‑based bypass. | T05 (Path‑Traversal) | Attackers can still reach files outside `/var/songs` if the server normalises after decoding or follows symlinks. |\n| **Missing permission‑error handling** – what if the file exists but is not readable (e.g., `chmod 000`)? | None | The server may raise an unhandled exception → 500, leaking stack traces. |\n| **No test for unsupported HTTP method** – GET, PUT, DELETE should return 405 Method Not Allowed. | None | Clients may accidentally use the wrong verb; returning 200 with an error body would be confusing and break HTTP semantics. |\n| **No test for missing request body / missing `filename` key** – empty POST or `{}` should be 400 with a clear error. | None | FastAPI will raise a validation error, but the exact response shape is not verified; a silent 200 with empty stream could occur if the code defaults. |\n| **No test for Unicode / special‑character filenames** – e.g., `тест_песня.mp3`, spaces, quotes. | None | Filesystem handling of non‑ASCII names is a common source of bugs and can be exploited for injection attacks. |\n| **No test for file‑system race conditions / concurrent downloads** – multiple clients downloading the same file simultaneously. | None | Could expose thread‑safety issues, file‑handle leaks, or corrupted streams under load. |\n| **No test for large‑file streaming behavior** – files > 10 MiB (or > available RAM) to ensure true streaming, not full buffering. | T01 only checks `response.is_streaming` flag, not memory usage. | If the server buffers the whole file, it can OOM under real traffic. |\n| **No test for rate‑limiting / DoS protection** – repeated rapid requests should be throttled or return 429. | None | An attacker could exhaust CPU/network resources with a simple loop. |\n| **No test for `Content‑Disposition` header** – many clients rely on it to suggest a filename. | None | Missing header may cause browsers to download with a generic name, breaking UX. |\n| **No test for handling of zero‑byte files** – empty audio files are valid but may be mishandled. | None | Could return 200 with no `Content‑Length` or cause client hangs. |\n| **No test for malformed `Content‑Type` in request** – sending `text/plain` instead of `application/json`. | None | Server may attempt to parse non‑JSON and return a 500 or ambiguous error. |\n\n---\n\n**3) Medium‑Risk Gaps**  \n*(Important but less likely to cause catastrophic failure; they affect robustness, usability, or spec completeness.)*\n\n| Gap | Affected Test ID(s) | Why it matters |\n|-----|---------------------|-----------------|\n| **Accept‑header negotiation** – client may send `Accept: */*` or `Accept: audio/*`; server should still return `audio/mpeg`. | None (implicit in all tests) | Incorrect content‑negotiation could lead to 406 Not Acceptable. |\n| **Chunked Transfer Encoding verification** – ensure the server streams using chunked encoding for large files. | T01 (only checks flag) | Some clients require chunked responses; missing this could cause timeouts. |\n| **Client abort mid‑stream** – simulate a client closing the connection after a few KB. | None | Server must handle broken pipe gracefully without leaking resources. |\n| **File‑size zero vs missing file distinction** – both return 200 vs 404? | T02 (404) does not differentiate. | Clients may misinterpret an empty stream as a valid file. |\n| **Testing of non‑MP3 extensions** – spec does not restrict extension; server may enforce `.mp3` incorrectly. | None | Could reject valid audio files (e.g., `.wav`) unexpectedly. |\n| **Testing of extremely long JSON payloads** – payload size > 1 MiB. | None | May trigger request‑size limits or slow‑loris attacks. |\n| **Testing of duplicate keys in JSON** – `{ \"filename\": \"a.mp3\", \"filename\": \"b.mp3\" }`. | None | Some parsers accept the last key; server should still validate correctly. |\n| **Testing of `filename` containing path separators** – `\"subdir/song.mp3\"` (sub‑directory). | None | May be allowed or disallowed; behavior should be defined. |\n| **Testing of `filename` with leading/trailing whitespace** – `\"  song.mp3  \"`. | None | Could cause mismatched file lookup. |\n| **Testing of HTTP/2 vs HTTP/1.1** – ensure streaming works over both protocols. | None | Some servers mishandle HTTP/2 flow control. |\n\n---\n\n**4) Actionable Fixes**\n\nBelow are concrete, test‑case‑level actions that close the gaps.  Each new test gets a **Txx** identifier that can be added to the existing table.\n\n| New Test ID | Short Name | Method & Path | Request (JSON / Headers) | Expected HTTP(s) | Key Assertions |\n|-------------|------------|----------------|---------------------------|------------------|----------------|\n| **T10** | **GET‑Method Rejection** | **GET** `/download` | – | **405** | `Allow: POST` header present; body contains JSON error with `\"method not allowed\"` |\n| **T11** | **Missing Body / Empty Payload** | **POST** `/download` | *no body* (empty) | **400** | FastAPI validation error in `detail`; `Content‑Type` = `application/json` |\n| **T12** | **Missing `filename` Key** | **POST** `/download` | `{}` | **400** | Validation error mentions required field `filename` |\n| **T13** | **Unicode / Special‑Char Filename** | **POST** `/download` | `{ \"filename\": \"тест_песня_{{uuid}}.mp3\" }` | **200** | `Content‑Length` matches file size; SHA‑256 matches; server correctly resolves UTF‑8 filename on disk |\n| **T14** | **Space & Quote Filename** | **POST** `/download` | `{ \"filename\": \"my song \\\"special\\\".mp3\" }` | **200** | Same as T01 – verifies proper quoting handling |\n| **T15** | **Symlink Traversal** | **POST** `/download` | `{ \"filename\": \"link_to_etc_passwd.mp3\" }` (where `link_to_etc_passwd.mp3` is a symlink inside `/var/songs` pointing to `/etc/passwd`) | **400** (or **404**) | Server must reject before following symlink; no binary payload; error mentions “invalid filename” |\n| **T16** | **URL‑Encoded Traversal** | **POST** `/download` | `{ \"filename\": \"..%2F..%2Fetc%2Fpasswd\" }` | **400** (or **404**) | Same as T05 – ensures decoding occurs before validation |\n| **T17** | **Unreadable File** | **POST** `/download` | `{ \"filename\": \"unreadable_{{uuid}}.mp3\" }` (file exists but `chmod 000`) | **403** (or **500** with safe error) | Response does **not** contain audio payload; error message indicates permission issue |\n| **T18** | **Zero‑Byte File** | **POST** `/download` | `{ \"filename\": \"empty_{{uuid}}.mp3\" }` (empty file created) | **200** | `Content‑Length: 0`; `Content‑Type: audio/mpeg`; body length 0 – client can handle gracefully |\n| **T19** | **Large File Streaming (≥10 MiB)** | **POST** `/download` | `{ \"filename\": \"large_{{uuid}}.mp3\" }` (10 MiB+ random data) | **200** | Verify `response.is_streaming` **True**; monitor memory usage (e.g., using `psutil` – peak < 2 MiB); data arrives in chunks (check `Transfer-Encoding: chunked` or incremental reads) |\n| **T20** | **Concurrent Downloads** | **POST** `/download` (×5 parallel workers) | Same valid filename for all | **200** for each | All responses have identical SHA‑256; no race‑condition errors; server logs show no exceptions |\n| **T21** | **Rate‑Limiting / Throttling** | **POST** `/download` (rapid loop 100 req/s) | Valid filename | **429** after threshold (or **200** if no limit) | If 429 is expected, verify `Retry-After` header; ensure server does not crash under load |\n| **T22** | **Content‑Disposition Header** | **POST** `/download` | `{ \"filename\": \"test_song_{{uuid}}.mp3\" }` | **200** | Header `Content‑Disposition: attachment; filename=\"test_song_{{uuid}}.mp3\"` is present (or explicitly absent if spec says so) |\n| **T23** | **Incorrect `Content‑Type` Request** | **POST** `/download` with header `Content-Type: text/plain` and raw body `filename=test.mp3` | **400** | Validation error about unsupported media type; no audio payload |\n| **T24** | **Accept Header Negotiation** | **POST** `/download` with `Accept: audio/*` | Valid filename | **200** | `Content‑Type` remains `audio/mpeg`; server does not return 406 |\n| **T25** | **Client Abort Mid‑Stream** | **POST** `/download` (stream read only first 64 KB then close) | Valid filename | Server logs no unhandled exception; connection closed cleanly | No resource leak on server side |\n| **T26** | **Sub‑directory Filename** | **POST** `/download` | `{ \"filename\": \"subdir/song.mp3\" }` (where `subdir` exists under `/var/songs`) | **200** (if allowed) or **400** (if disallowed) – define expected behavior | Verify server either serves correctly from sub‑dir or rejects with clear error |\n| **T27** | **Extremely Large JSON Payload** | **POST** `/download` with body size 2 MiB (mostly whitespace + `\"filename\":\"test.mp3\"`) | **413** (Payload Too Large) or **400** if validation fails | Server returns appropriate error without crashing |\n| **T28** | **Duplicate JSON Keys** | **POST** `/download` with body `{\"filename\":\"a.mp3\",\"filename\":\"b.mp3\"}` | **400** (or **200** if last key wins) – define expected | Ensure server’s JSON parser behavior is known and documented |\n\n**Implementation notes for the fixes**\n\n1. **Test harness** – Extend the existing pytest fixture that creates the temporary `/var/songs` directory to a *temporary* path (e.g., `tmp_path / \"songs\"`).  Patch the application’s configuration (`settings.SONG_DIR`) to point there, avoiding the need for root privileges.\n2. **Permission test (T17)** – After creating the file, run `os.chmod(path, 0)`; restore permissions in teardown.\n3. **Large‑file streaming (T19)** – Use `aiofiles` or `os.urandom` to generate a file on‑disk; in the client, read with `iter_content(chunk_size=8192)` and assert that the process memory never exceeds a small threshold (use `resource.getrusage` on Unix).\n4. **Concurrency (T20)** – Use `concurrent.futures.ThreadPoolExecutor` with `max_workers=5`; collect futures and assert all succeed.\n5. **Rate‑limiting (T21)** – If the service does not yet implement throttling, add a placeholder test that expects **200** and mark it as *TODO*; this surfaces the missing feature early.\n6. **Symlink & URL‑encoded traversal (T15‑T16)** – Create the symlink inside the test directory (`os.symlink('/etc/passwd', songs_dir / 'link_to_etc_passwd.mp3')`).  For URL‑encoding, ensure the client does not double‑decode before sending (FastAPI will decode automatically).\n7. **Content‑Disposition (T22)** – If the spec does not require this header, change the assertion to “header is absent”.  Document the decision in the test description.\n8. **Client abort (T25)** – In the test, start the request with `stream=True`, read a few chunks, then call `response.close()`.  After the test, verify that the server process’s open file descriptors count has not increased (use `psutil.Process().num_fds()`).\n\n---\n\n### Summary\n\nThe existing plan already validates the core functional contract, but it omits several **high‑risk** security and reliability scenarios (path‑traversal variants, permission errors, method handling, Unicode filenames, concurrency, large‑file streaming, rate‑limiting). Adding the concrete tests listed above (T10‑T28) will close those gaps, bring the test suite to a production‑grade level, and provide clear documentation of the expected behavior for edge cases. Once the new tests are implemented and pass, the risk of a critical defect reaching users drops dramatically.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_download",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Successful download of an existing song",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": "__UNIQUE_FILENAME__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'audio/mpeg'",
+            "assert response.is_streamed"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "missing_file_404",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "negative",
+          "focus": "Request for a non‑existent file returns 404",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": "__UNIQUE_MISSING_FILENAME__"
+            }
+          },
+          "expected_status": [
+            404,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') != 'audio/mpeg'",
+            "assert not response.content"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "malformed_json_400",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "negative",
+          "focus": "Invalid JSON payload yields 400",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "{ filename: \"noquotes.mp3\" }"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'detail' in response.json()"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "empty_filename_400",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "negative",
+          "focus": "Empty filename field is rejected with 400",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": ""
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'filename' in response.json().get('detail', '')"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "path_traversal_400",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Path‑traversal attempt is blocked with 400",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": "../../etc/passwd"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'invalid filename' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "unsupported_method_405",
+          "method": "GET",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "GET method is not allowed on the download endpoint",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405",
+            "assert 'POST' in response.headers.get('Allow', '')"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "missing_body_400",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "negative",
+          "focus": "POST without a JSON body returns 400",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'field required' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "unicode_filename_200",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Unicode characters in filename are handled correctly",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": "__UNIQUE_UNICODE_FILENAME__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'audio/mpeg'",
+            "assert response.is_streamed"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "large_file_streaming_200",
+          "method": "POST",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Large file is streamed without full buffering",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "filename": "__UNIQUE_LARGE_FILENAME__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'audio/mpeg'",
+            "assert response.is_streamed",
+            "if hasattr(response, 'raw'):",
+            "assert response.raw._fp.fp is not None"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\SongDownloader-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

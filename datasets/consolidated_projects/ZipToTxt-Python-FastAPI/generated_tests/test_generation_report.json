@@ -1,0 +1,244 @@
+﻿{
+  "task_id": "ZipToTxt-Python-FastAPI",
+  "project_name": "ZipToTxt",
+  "generated_at": "2026-04-22T11:43:57.393372+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ZipToTxt-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ZipToTxt-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ZipToTxt-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – ZipToTxt FastAPI Service**  \n*Target endpoint:* `POST /convert` (multipart/form-data, field **file**)  \n\n| ID | Test Name | Method & Path | Request Details (concrete) | Expected HTTP(s) | Semantic Assertions |\n|----|-----------|---------------|----------------------------|------------------|----------------------|\n| **T01** | Happy‑Path Multi‑File Zip | POST /convert | **Headers**: `Content-Type: multipart/form-data`  <br>**Body**: `file` = `./tests/fixtures/multi_txt.zip` (contains three UTF‑8 text files: `a.txt` = “Alpha”, `b.txt` = “Beta”, `c.txt` = “Gamma”) | 200 | • `Content-Type` = `text/plain`  <br>• Response body exactly equals `\"Alpha\\nBeta\\nGamma\"` (files concatenated in alphabetical order, each terminated by a single LF)  <br>• Body length = sum of individual file lengths + 2 newline chars |\n| **T02** | Single‑File Zip | POST /convert | `file` = `./tests/fixtures/solo.txt.zip` (zip with one file `solo.txt` = “OnlyOne”) | 200 | • `Content-Type` = `text/plain`  <br>• Body = `\"OnlyOne\"` (no trailing newline) |\n| **T03** | Empty Zip Archive | POST /convert | `file` = `./tests/fixtures/empty.zip` (valid zip, **no entries**) | 200 | • `Content-Type` = `text/plain`  <br>• Body is an empty string (`len(body) == 0`) |\n| **T04** | Mixed Content (txt + binary) | POST /convert | `file` = `./tests/fixtures/mixed.zip` (contains `doc.txt` = “Doc”, `image.png` = binary data, `readme.txt` = “ReadMe”) | 200 | • `Content-Type` = `text/plain`  <br>• Body = `\"Doc\\nReadMe\"` (binary file ignored)  <br>• No occurrence of the PNG magic bytes (`\\x89PNG`) in response |\n| **T05** | Nested Directories | POST /convert | `file` = `./tests/fixtures/nested.zip` (structure: `root/first.txt` = “First”, `root/sub/second.txt` = “Second”, `root/sub/deeper/third.txt` = “Third”) | 200 | • `Content-Type` = `text/plain`  <br>• Body = `\"First\\nSecond\\nThird\"` (depth‑agnostic alphabetical order by *relative* path) |\n| **T06** | Wrong MIME – Plain Text Uploaded | POST /convert | `file` = `./tests/fixtures/not_a_zip.txt` (plain UTF‑8 file “I am not a zip”) | 400 | • Error payload (if any) contains phrase *“invalid zip”* or *“cannot process file”*  <br>• No `text/plain` body returned |\n| **T07** | Corrupted Zip File | POST /convert | `file` = `./tests/fixtures/corrupt.zip` (valid zip header but truncated data) | 400 | • Response indicates parsing failure (e.g., message contains *“corrupt”* or *“zipfile.BadZipFile”*) |\n| **T08** | Missing `file` Part | POST /convert | **Headers**: `Content-Type: multipart/form-data`  <br>**Body**: *no* `file` field (only a dummy field `dummy=1`) | 400 | • Error message mentions *“file field is required”*  <br>• No body content of type `text/plain` |\n| **T09** | Large Valid Zip (≈5 MiB) | POST /convert | `file` = `./tests/fixtures/large_5mb.zip` (contains 100 text files `0.txt … 99.txt`, each 50 KB of deterministic lorem‑ipsum) | 200 | • `Content-Type` = `text/plain`  <br>• Body length = 100 × 50 KB + 99 newline chars (≈5 MiB)  <br>• First 20 bytes of body equal first file’s content, last 20 bytes equal last file’s content (ensures full concatenation) |\n| **T10** | Idempotent Re‑submission | POST /convert (run twice consecutively) | `file` = `./tests/fixtures/multi_txt.zip` (same archive as T01) | 200 (both calls) | • Responses from the two calls are byte‑for‑byte identical  <br>• No stateful side‑effects observed (e.g., no temporary files left on server) |\n\n### General Execution Guidelines\n1. **Isolation & Uniqueness** – All fixture files are stored under `./tests/fixtures/` with deterministic names; they are read‑only and never modified by the service, guaranteeing repeatable runs.\n2. **Content‑Type Verification** – Every successful 200 response must include header `Content-Type: text/plain; charset=utf-8`.\n3. **Encoding** – All text files inside the zip are UTF‑8 without BOM; the service must preserve this encoding in the response.\n4. **Ordering Rule** – The service is expected to concatenate files in **alphabetical order of their relative paths** (as exercised in T01‑T05). Tests assert this order explicitly.\n5. **Error Payload** – For 400 responses, the body may be JSON or plain text; tests only assert that the message contains a relevant keyword (e.g., “invalid”, “corrupt”, “required”).\n6. **Performance Hint** – T09 validates that the service can handle a realistic large payload without timing out (set a test‑framework timeout of ≥10 s).\n\nThese nine high‑value tests cover the core semantic behavior of the ZipToTxt API: correct conversion, handling of edge‑cases (empty, nested, mixed, large archives), robust validation of malformed inputs, and deterministic, stateless operation.",
+    "critique_text": "**1) Strengths**\n\n| Area | What the plan does well |\n|------|--------------------------|\n| **Core happy‑path coverage** | T01‑T05 verify correct concatenation, ordering, handling of empty archives and nested directories. |\n| **Error‑handling basics** | T06‑T08 check non‑zip payload, corrupted zip, and missing `file` part – confirming a 400 response and useful error text. |\n| **Scalability sanity check** | T09 uses a ~5 MiB archive with 100 files, validates length, first/last bytes and a generous timeout. |\n| **Idempotence / statelessness** | T10 confirms two identical requests produce byte‑identical responses and no leftover server state. |\n| **Explicit semantic assertions** | Each test lists concrete expectations (Content‑Type, exact body, ordering rule) – easy to automate and debug. |\n| **Fixture management** | Clear “read‑only” fixture location and deterministic naming → repeatable runs. |\n| **Documentation of ordering rule** | The plan explicitly states alphabetical ordering of *relative paths* and checks it in multiple tests. |\n\n---\n\n**2) High‑risk gaps** *(issues that could let serious bugs slip into production)*  \n\n| Gap | Why it’s high risk | Affected test IDs (or missing) |\n|-----|--------------------|--------------------------------|\n| **Zip‑bomb / resource‑exhaustion** – no test for archives that expand to many gigabytes or contain deeply nested entries. | Could cause OOM, CPU exhaustion, or DoS. | **Missing** (no test). |\n| **Path‑traversal / absolute paths** – archives containing entries like `../evil.txt` or `/etc/passwd`. | If the service extracts to a temp dir without sanitising, it may overwrite files or read sensitive data. | **Missing**. |\n| **Missing or wrong `Content‑Type` request header** – sending multipart without the header or with an incorrect MIME type. | FastAPI will reject the request with 415 or 400; the API contract should be verified. | **Missing** (no test for 415/400 on wrong request header). |\n| **Unsupported HTTP method** – calling `/convert` with GET/PUT/DELETE. | Should return 405 Method Not Allowed; otherwise the endpoint may be unintentionally exposed. | **Missing**. |\n| **Concurrent request handling** – multiple simultaneous uploads (e.g., 50 parallel requests). | Race conditions could leak temp files, cause file‑handle exhaustion, or corrupt responses. | **Missing**. |\n| **Maximum request size enforcement** – uploading a file larger than the server’s configured limit (e.g., 50 MiB). | Without proper limits the service may crash or be abused. | **Missing**. |\n| **Response streaming vs full buffering** – large responses (>10 MiB) may be streamed; the plan only checks total length, not that the server streams correctly. | If the service buffers the whole response, memory usage spikes. | **Missing** (T09 only checks length, not streaming behavior). |\n| **Security of binary files with `.txt` extension** – a file named `malicious.txt` that actually contains binary data (e.g., an executable). | The service may inadvertently include binary blobs in the plain‑text response, breaking downstream consumers. | T04 only checks a known binary PNG; does not test maliciously‑named binaries. |\n| **Error‑payload format consistency** – the plan allows JSON *or* plain text for 400 responses, but does not verify that the `Content‑Type` header matches the payload. | Clients may mis‑parse error messages, leading to hidden failures. | **Missing**. |\n\n---\n\n**3) Medium‑risk gaps** *(important but less likely to cause catastrophic failure)*  \n\n| Gap | Why it matters | Affected test IDs (or missing) |\n|-----|----------------|--------------------------------|\n| **Non‑UTF‑8 text files** – e.g., ISO‑8859‑1, UTF‑16, or files with BOM. | Service may mis‑decode and return garbled output. | **Missing**. |\n| **Duplicate filenames in different directories** – `a.txt` in two folders. | Ordering rule may become ambiguous; concatenation could duplicate or drop content. | **Missing**. |\n| **Case‑sensitivity of ordering** – `A.txt` vs `a.txt` on case‑insensitive filesystems. | May produce different order than spec expects. | **Missing**. |\n| **Empty `file` part (field present but zero‑byte payload).** | Should be treated as invalid input (400) rather than as an empty zip. | **Missing**. |\n| **Multiple `file` parts in the same request** – sending two zip files. | API contract says a single file; server should reject or process only the first. | **Missing**. |\n| **Files with CRLF line endings** – service may normalize to LF only. | Consumers may rely on original line endings. | **Missing**. |\n| **Encrypted or password‑protected zip archives** – service may raise an exception. | Should return a clear 400 with a specific message. | **Missing**. |\n| **Zip comment field** – presence of a comment should be ignored. | Not verified; could be mistakenly included in output. | **Missing**. |\n| **Symlinks inside zip** – a symlink pointing outside the archive. | Extraction may follow the link and read external files. | **Missing**. |\n| **Incorrect `charset` in response header** – spec says UTF‑8, but implementation may omit charset. | Clients may misinterpret encoding. | T01‑T09 only check `Content‑Type: text/plain` (no charset). |\n| **Missing `Content‑Disposition` header** – optional but useful for download. | Not required by spec, but many clients expect it. | **Missing** (optional). |\n| **Timeout handling for very slow uploads** – client stalls during multipart upload. | Server should abort with 408 or 400, not hang indefinitely. | **Missing**. |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete test additions/modifications, each with a suggested **Test ID** that can be inserted into the existing matrix.\n\n| New / Modified Test ID | Title | Request Details | Expected HTTP(s) & Assertions | Rationale |\n|------------------------|-------|-----------------|------------------------------|-----------|\n| **T11** | **Zip‑Bomb / Extreme Expansion** | `file` = `./tests/fixtures/zip_bomb.zip` (e.g., 1 MiB zip that expands to >1 GiB of text). | 400 (or 413 Payload Too Large). <br>• Response body contains “too large”, “zip bomb”, or similar. <br>• Server process memory usage stays bounded (can be verified via test framework resource limits). | Prevent DoS via malicious archives. |\n| **T12** | **Path‑Traversal Entries** | `file` = `./tests/fixtures/traversal.zip` (contains `../evil.txt` and `/abs.txt`). | 400 with message containing “invalid path” or “security”. <br>• No file created outside the service’s temp directory (assert via mock or check filesystem). | Ensure extraction sanitises paths. |\n| **T13** | **Missing `Content-Type` Header** | POST `/convert` with multipart body but **no** `Content-Type` header. | 415 Unsupported Media Type (or 400). <br>• Error payload mentions “Content‑Type”. | Verify strict request validation. |\n| **T14** | **Wrong `Content-Type` (application/json)** | POST `/convert` with header `Content-Type: application/json` and JSON body `{ \"file\": \"...\" }`. | 415 (or 400). <br>• Error mentions “multipart/form-data required”. | Guard against misuse of endpoint. |\n| **T15** | **Unsupported HTTP Method** | GET `/convert` (no body). | 405 Method Not Allowed. <br>• `Allow` header lists `POST`. | Confirm method restriction. |\n| **T16** | **Concurrent Uploads** | Launch **N=30** parallel POSTs using `multi_txt.zip`. | All responses 200 and byte‑identical to T01. <br>• After test, temp directory is empty (no leftover files). | Detect race conditions / resource leaks. |\n| **T17** | **Exceed Max Request Size** | `file` = `./tests/fixtures/oversize_60mb.zip` (size > server limit, e.g., 60 MiB). | 413 Payload Too Large (or 400). <br>• Error mentions “size limit”. | Verify request‑size protection. |\n| **T18** | **Streaming Large Response** | `file` = `./tests/fixtures/large_20mb.zip` (20 MiB of text). | 200, `Content-Type: text/plain; charset=utf-8`. <br>• Test framework reads response in chunks (e.g., 1 MiB) and never loads full body into memory (assert via memory‑profile hook). | Ensure service streams rather than buffers. |\n| **T19** | **Binary File with `.txt` Extension** | `file` = `./tests/fixtures/malicious_txt.zip` (contains `evil.txt` = binary PNG data). | 200, body **does not** contain PNG magic bytes. <br>• Body length equals sum of *actual* text files only. | Guard against mis‑labelled binaries. |\n| **T20** | **Non‑UTF‑8 Encoded Text Files** | `file` = `./tests/fixtures/iso8859.zip` (contains `latin.txt` encoded ISO‑8859‑1 with characters “áéí”). | 200, body correctly decoded to Unicode (e.g., “áéí”). <br>• Header still `charset=utf-8`. | Verify proper decoding or graceful rejection. |\n| **T21** | **Duplicate Filenames in Different Paths** | `file` = `./tests/fixtures/dup_names.zip` (contains `a.txt` and `sub/a.txt`). | 200, body contains both files in correct alphabetical order (`a.txt` then `sub/a.txt`). <br>• No content loss. | Ensure ordering rule handles duplicates. |\n| **T22** | **Case‑Sensitive Ordering** | `file` = `./tests/fixtures/case_order.zip` (contains `A.txt`, `a.txt`). | 200, body order = `A.txt` then `a.txt` (ASCII order). | Confirm deterministic ordering on case‑sensitive systems. |\n| **T23** | **Empty `file` Part (Zero‑Byte Payload)** | multipart with field `file` present but empty. | 400 with message “empty file” or “zip required”. | Distinguish empty upload from empty zip. |\n| **T24** | **Multiple `file` Parts** | multipart containing two `file` fields (`zip1.zip`, `zip2.zip`). | 400 (or 415) with message “only one file allowed”. | Enforce single‑file contract. |\n| **T25** | **CRLF Line Endings Preservation** | `file` = `./tests/fixtures/crlf.zip` (files end with `\\r\\n`). | 200, response body preserves `\\r\\n` between files (or explicitly normalises to `\\n` – test should assert the chosen behaviour). | Clarify line‑ending handling. |\n| **T26** | **Encrypted Zip Archive** | `file` = `./tests/fixtures/encrypted.zip` (password‑protected). | 400 with message “encrypted zip not supported”. | Prevent unexpected decryption errors. |\n| **T27** | **Zip Comment Ignored** | `file` = `./tests/fixtures/commented.zip` (has a zip comment). | 200, body contains only concatenated file contents, comment not present. | Verify comment is ignored. |\n| **T28** | **Symlink Inside Zip** | `file` = `./tests/fixtures/symlink.zip` (contains a symlink pointing outside). | 400 or 200 **without** following the symlink (i.e., symlink ignored). <br>• No external file content appears. | Prevent directory‑traversal via symlinks. |\n| **T29** | **Response Header Charset** | Any successful test (e.g., T01) – add assertion that `Content-Type` header includes `charset=utf-8`. | 200, header exactly `text/plain; charset=utf-8`. | Ensure clients decode correctly. |\n| **T30** | **Error Payload Content‑Type Consistency** | For any 400 response (e.g., T06), assert that `Content-Type` is either `application/json` **or** `text/plain` and matches the actual payload format. | 400, header matches body format. | Prevent client parsing errors. |\n\n**Modifications to existing tests**\n\n| Existing ID | Suggested change |\n|-------------|-------------------|\n| **T01‑T05** | Add explicit assertion that `Content-Type` header contains `charset=utf-8` (see T29). |\n| **T06‑T08** | Extend to check error‑payload `Content-Type` consistency (see T30). |\n| **T09** | Split into two tests: T09 (size/length) and T18 (streaming verification). |\n| **T10** | After the two calls, add a cleanup verification step that the server’s temporary directory is empty (or mock the filesystem). |\n\n---\n\n### Quick “What to run first”\n\n1. **Security‑first batch**: T11, T12, T13, T14, T15, T17, T28 – these catch DoS and path‑traversal bugs.\n2. **Robustness batch**: T16 (concurrency), T18 (streaming), T20‑T22 (encoding & ordering edge cases).\n3. **Compliance batch**: T29, T30, plus the header checks added to T01‑T08.\n\nRunning the security batch early will surface any fatal flaws before investing effort in performance or edge‑case tests.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_multi_file_zip",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "convert zip with several text files",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/multi_txt.zip"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/plain')",
+            "assert data == 'Alpha\\nBeta\\nGamma'"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "happy_path_empty_zip",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "convert an empty zip archive",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/empty.zip"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/plain')",
+            "assert data == ''"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "negative_wrong_mime_plain_text",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "reject non‑zip payload",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/not_a_zip.txt"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert not content_type.startswith('text/plain')"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "negative_corrupted_zip",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "reject corrupted zip archive",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/corrupt.zip"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "negative_missing_file_part",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "reject request without file field",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "dummy": "1"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.status_code < 500"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "happy_path_large_zip",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "process a large zip (~5 MiB) with many text files",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/large_5mb.zip"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/plain')",
+            "assert data.startswith('Lorem ipsum')",
+            "assert data.endswith('dolor sit amet')"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "negative_unsupported_http_method",
+          "method": "GET",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "ensure only POST is allowed",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "negative_path_traversal_entries",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "reject zip containing path‑traversal entries",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "file": "./tests/fixtures/traversal.zip"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ZipToTxt-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

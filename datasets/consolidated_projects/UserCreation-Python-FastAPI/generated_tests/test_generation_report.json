@@ -1,0 +1,295 @@
+﻿{
+  "task_id": "UserCreation-Python-FastAPI",
+  "project_name": "InviteAPI",
+  "generated_at": "2026-04-22T11:36:28.442883+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\UserCreation-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\UserCreation-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\UserCreation-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**InviteAPI – Semantic Test Plan**  \n*All tests are written as if they will be executed against a running FastAPI instance (base URL omitted for brevity).  Use a fresh UUID‑based identifier for each run (e.g., `test_{uuid}@example.com`) to avoid state collisions.*\n\n| ID | Name | Method & Path | Request (concrete) | Expected HTTP(s) | Semantic Assertions |\n|----|------|---------------|--------------------|------------------|----------------------|\n| **T01** | **Happy‑path invitation** | POST /invite_user | ```json { \"email\": \"test_{uuid}@example.com\" }``` | 200 | • Response body contains a non‑empty string `invite_id`. <br>• `message` field is a human‑readable confirmation (e.g., “Invitation created”). <br>• The `invite_id` is stored server‑side and can be used in a later `/create_user` call. |\n| **T02** | **Idempotent invitation** | POST /invite_user | ```json { \"email\": \"test_{uuid}@example.com\" }``` (same email as T01) | 200 | • Returned `invite_id` **exactly matches** the one from T01. <br>• No new invitation record is created (count of invitations for that email stays 1). |\n| **T03** | **Invalid e‑mail format** | POST /invite_user | ```json { \"email\": \"not-an-email\" }``` | 422 (FastAPI validation) | • Error payload contains a detail about “value is not a valid email address”. <br>• No invitation record is created. |\n| **T04** | **Create user with valid invite** | POST /create_user | ```json { \"invite_id\": \"<invite_id_from_T01>\", \"user_name\": \"user_{uuid}\", \"password\": \"StrongP@ssw0rd!\" }``` | 200 | • `message` confirms creation (e.g., “User created”). <br>• The user is persisted and can be referenced later (e.g., duplicate‑username test). <br>• The used `invite_id` becomes **invalid** for future calls (see T08). |\n| **T05** | **Duplicate username rejection** | POST /create_user | 1. New invitation for a *different* e‑mail (POST /invite_user → `invite_id_B`). <br>2. ```json { \"invite_id\": \"invite_id_B\", \"user_name\": \"user_{uuid}\", \"password\": \"Another$Pass1\" }``` | 400 | • Response `message` contains “Username already exists”. <br>• No new user record is created; the original user from T04 remains unchanged. |\n| **T06** | **Invalid invite_id** | POST /create_user | ```json { \"invite_id\": \"invalid‑id‑12345\", \"user_name\": \"new_user_{uuid}\", \"password\": \"Pwd123!\" }``` | 401 | • `message` equals “Invalid invite_id”. <br>• No user is created. |\n| **T07** | **Missing required fields** | POST /create_user | ```json { \"invite_id\": \"<invite_id_from_T01>\", \"user_name\": \"\", \"password\": \"\" }``` | 422 | • Validation error indicates that `user_name` and `password` must be non‑empty strings (or whatever schema constraints exist). <br>• No side‑effects on user or invitation data. |\n| **T08** | **Invite reuse after consumption** | POST /create_user | ```json { \"invite_id\": \"<invite_id_from_T01>\", \"user_name\": \"second_user_{uuid}\", \"password\": \"NewPass!2\" }``` | 401 | • `message` equals “Invalid invite_id” because the invite was already consumed in T04. <br>• Confirms that an invite is single‑use. |\n| **T09** | **Boundary – extremely long e‑mail** | POST /invite_user | ```json { \"email\": \"a\".repeat(254) + \"@example.com\" }``` (max‑length RFC‑5321) | 200 or 422 (implementation‑defined) | • If 200: `invite_id` returned and invitation stored; service correctly handles max‑length email. <br>• If 422: error clearly states email length violation. <br>• No crash or ambiguous response. |\n| **T10** | **Concurrent duplicate invitations** | Parallel POST /invite_user (2 threads) with same new email `concurrent_{uuid}@example.com` | ```json { \"email\": \"concurrent_{uuid}@example.com\" }``` | Both 200 | • Both responses contain the **same** `invite_id`. <br>• After both calls, only **one** invitation record exists for that email. <br>• Demonstrates thread‑safe idempotency. |\n\n### Execution Flow Summary\n1. **T01 → T02** – Verify that a second request for the same e‑mail does not generate a new invite.\n2. **T04** – Consume the invite from T01 to create the first user.\n3. **T05** – Attempt to create another user with the *same* username but a *different* invite – expect duplicate‑username error.\n4. **T08** – Re‑use the original invite after it has been consumed – expect unauthorized.\n5. **T06, T07** – Negative tests for malformed invite and missing payload fields.\n6. **T09, T10** – Edge‑case and concurrency checks.\n\nAll tests use **unique identifiers** (`{uuid}` placeholder) so they can be re‑run repeatedly without interfering with previous runs. The plan focuses on **semantic correctness** (business rules about single‑use invites, uniqueness of usernames, idempotent invitation creation) rather than merely checking HTTP status codes.",
+    "critique_text": "**InviteAPI – Test‑Plan Review**\n\nBelow is a concise QA‑style critique of the draft plan.  \nAll observations reference the existing test IDs (T01‑T10) and propose concrete new tests (e.g., **T11‑T20**) or modifications.\n\n---\n\n## 1) Strengths\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Clear, reusable data** – uses a UUID‑based email/username per run, eliminating cross‑run state leakage. | Guarantees repeatability in CI pipelines. |\n| **Business‑rule focus** – validates idempotent invites, single‑use invites, and unique usernames. | Directly exercises the core domain logic. |\n| **Positive‑/negative‑case mix** – happy‑path (T01, T04) plus format, missing‑field, and invalid‑invite tests (T03, T06, T07). | Provides basic coverage of validation and error handling. |\n| **Edge‑case & concurrency** – extremely long email (T09) and parallel duplicate invites (T10). | Shows awareness of boundary and thread‑safety concerns. |\n| **Execution flow summary** – logical ordering of dependent tests. | Makes manual or scripted execution easier to understand. |\n\nOverall the plan is readable, well‑structured, and covers the “happy path” plus a few negative scenarios.\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap | Impact (why it’s high risk) | Affected test(s) / missing |\n|-----|----------------------------|---------------------------|\n| **Race condition on *create_user*** – two concurrent calls with the **same** `invite_id` could both succeed, creating duplicate users. | Breaks the *single‑use* guarantee and could corrupt the user store. | No test; only T08 checks sequential reuse. |\n| **Missing required field in `/invite_user`** – request without `email` (or with `null`). | FastAPI will return 422, but the plan never asserts this. If the service silently accepts, a bogus invitation could be created. | No test. |\n| **Case‑sensitivity / normalization of email** – `User@Example.com` vs `user@example.com`. | May allow duplicate invitations for the same logical address, violating “one invitation per email”. | No test. |\n| **Concurrent duplicate invitations with *different* casing** – same address, different case, sent in parallel. | Same as above, but under concurrency. |\n| **SQL/NoSQL injection via `email` or `user_name`** – malicious payloads (e.g., `\"email\": \"a@example.com'; DROP TABLE users;--\"`). | Could lead to data loss or privilege escalation. | No security‑focused test. |\n| **Invalid Content‑Type / malformed JSON** – sending `text/plain` or broken JSON. | Service should return 415 or 400; otherwise it may crash or mis‑interpret data. | No test. |\n| **Verification that `invite_id` is truly *single‑use*** – T08 checks reuse *after* T04, but does not confirm that the *second* request does **not** create a user. | If the service mistakenly creates a second user, the test would still pass because it only checks the status code. | Needs explicit assertion on side‑effects. |\n| **Idempotent invite count verification** – T02 claims “count stays 1”, but the plan never shows how the count is measured. | Without a DB query or an API to read the count, the assertion is untestable. | Missing verification step. |\n| **Missing `invite_id` field in `/create_user`** – request body without the field. | Should be a 422; absence could be interpreted as `null` and cause undefined behavior. | No test. |\n| **Password‑complexity / length validation** – not in the spec, but many services enforce it. If the implementation does, the current plan will miss a 400/422 failure. | Could cause user‑creation failures in production. | No test. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap | Why it matters (medium risk) | Suggested new/updated test |\n|-----|------------------------------|----------------------------|\n| **Email length beyond RFC‑5321** – T09 only covers the *maximum* length; does not test *over‑limit* (e.g., 300 chars). | May expose a 500 error or silent truncation. | Add **T11**: over‑long email → expect 422. |\n| **Empty request body** – POST with no payload. | FastAPI returns 422; need to confirm graceful handling. | Add **T12** for both endpoints. |\n| **Extra unexpected fields** – e.g., `{ \"email\": \"...\", \"foo\": \"bar\" }`. | Service should ignore or reject; ambiguous behavior can leak data. | Add **T13**. |\n| **Response header validation** – `Content-Type: application/json`, `Cache-Control`, `CORS`. | Clients rely on correct headers; missing headers can break integrations. | Add **T14** (check headers on success & error). |\n| **Unsupported HTTP method** – `GET /invite_user`. | Should return 405 Method Not Allowed. | Add **T15**. |\n| **Unsupported media type** – `Content-Type: application/xml`. | Should return 415 Unsupported Media Type. | Add **T16**. |\n| **Case where username contains whitespace or special characters** – may be rejected by business rules. | Need to verify validation rules. | Add **T17**. |\n| **Invite reuse after *failed* user creation** – e.g., duplicate‑username attempt (T05) should leave the invite **still valid**. | If the service consumes the invite on failure, a legitimate user could be locked out. | Add **T18**: after T05, reuse same `invite_id_B` → expect 200 and new user created. |\n| **Verification of `invite_id` format** – spec says “string”, but implementation may use UUID. | Clients may need to parse it; format mismatch can cause downstream errors. | Add **T19**: regex check on returned `invite_id`. |\n| **Rate‑limit / throttling** – rapid fire of invites (e.g., 100 calls in <1 s). | Could cause DoS or lockout. | Add **T20** (optional, depending on service). |\n\n---\n\n## 4) Actionable Fixes  \n\nBelow are concrete steps to close the gaps. Each fix references the test ID(s) that need to be added or modified.\n\n| Fix # | Description | Test ID(s) to add / modify | Acceptance Criteria |\n|-------|-------------|---------------------------|----------------------|\n| **F1** | **Add concurrent `create_user` test** – two threads send the *same* `invite_id` simultaneously. | **T21** – “Concurrent invite consumption”. | One request returns **200**, the other returns **401** (or **400** if implementation chooses). Verify that only **one** user record exists with the supplied `user_name`. |\n| **F2** | **Validate missing `email` field** in `/invite_user`. | **T22** – POST `{}` (or `{ \"email\": null }`). | Response **422** with detail mentioning missing field; no invitation stored. |\n| **F3** | **Test email case‑insensitivity** – send `User@Example.com` then `user@example.com`. | **T23** – sequential invites with different casing. | Second response returns the **same** `invite_id` as the first; only one invitation stored. |\n| **F4** | **Add injection‑payload test** for both endpoints. | **T24** – email = `\"a@example.com'; DROP TABLE users;--\"`; username = `\"admin');--\"` etc. | Service returns **422/400** (validation error) and **does not** execute any DB command (verify via DB state or mock). |\n| **F5** | **Validate handling of wrong Content‑Type / malformed JSON**. | **T25** – POST with `Content-Type: text/plain` and body `\"not json\"`; **T26** – broken JSON (`{ \"email\": \"test@example.com\"`). | **415** for unsupported media type; **400** or **422** for malformed JSON; no side‑effects. |\n| **F6** | **Explicit side‑effect assertion for T08** – after reuse attempt, query the user store to confirm *no* new user was created. | Extend **T08** with a post‑condition check (e.g., GET `/users?invite_id=...` if such endpoint exists, or DB query). |\n| **F7** | **Provide a mechanism to verify invitation count** – either expose a `/invites?email=` endpoint for test builds or allow direct DB query. | Update **T02** to include a verification step (e.g., `assert get_invite_count(email) == 1`). |\n| **F8** | **Add missing `invite_id` field test** for `/create_user`. | **T27** – POST `{ \"user_name\": \"u\", \"password\": \"p\" }`. | **422** with detail about missing `invite_id`. |\n| **F9** | **Add password‑complexity test** (if business rule exists). | **T28** – password = `\"123\"` (too short/simple). | Expect **400** or **422** with appropriate message. |\n| **F10** | **Add over‑long email test** (beyond 254 chars). | **T11** (already suggested). | **422** with clear length‑violation message; no invitation stored. |\n| **F11** | **Add empty‑body test** for both endpoints. | **T12** – POST with empty body. | **422** (FastAPI) or **400**; no side‑effects. |\n| **F12** | **Add extra‑field tolerance test**. | **T13** – include `\"extra\": \"value\"` in request. | Service returns **200** (or appropriate success) and simply ignores the extra field; response schema contains only defined fields. |\n| **F13** | **Add response‑header verification**. | **T14** – check `Content-Type: application/json` on all responses, and optionally `Cache-Control: no-store`. | Headers present and correctly set. |\n| **F14** | **Add unsupported‑method test**. | **T15** – `GET /invite_user`. | **405 Method Not Allowed**. |\n| **F15** | **Add unsupported‑media‑type test**. | **T16** – `POST /invite_user` with `Content-Type: application/xml`. | **415 Unsupported Media Type**. |\n| **F16** | **Add username‑character validation test**. | **T17** – username containing spaces or emojis. | Expected **422/400** with validation message. |\n| **F17** | **Verify invite remains valid after a failed user creation** (duplicate username). | **T18** – after T05, reuse `invite_id_B` to create a *different* username. | Should succeed (**200**) and consume the invite. |\n| **F18** | **Add `invite_id` format test**. | **T19** – regex `^[0-9a-fA-F-]{36}$` (UUID) or whatever format is documented. | Returned `invite_id` matches the pattern. |\n| **F19** | **Add rate‑limit test** (optional, based on service spec). | **T20** – fire 100 invites within 1 s. | Service returns **429 Too Many Requests** after threshold; no data corruption. |\n| **F20** | **Document test data cleanup** – ensure any test‑created users/invites are removed (or use a dedicated test DB). | Add a **Test Teardown** section to the plan. | No leftover state after suite execution. |\n\n---\n\n### Quick “What to ship now”\n\nIf you need to prioritize, implement the following **must‑have** fixes first:\n\n1. **F1** – concurrent `create_user` race test.  \n2. **F2** – missing `email` validation.  \n3. **F3** – email case‑insensitivity/idempotency.  \n4. **F6** & **F7** – explicit side‑effect checks for T08 and invitation count for T02.  \n5. **F4** – injection‑payload test (security baseline).  \n\nThese address the most critical business‑logic and security gaps. The remaining medium‑risk items can be added incrementally.\n\n--- \n\n**Bottom line:** the draft plan already covers the core happy‑path and a few edge cases, but it lacks several high‑impact negative, concurrency, and security tests. Adding the tests above will bring the suite to a robust, production‑ready level.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_invite",
+          "method": "POST",
+          "path": "/invite_user",
+          "scenario_kind": "positive",
+          "focus": "Create a new invitation for a unique email.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, dict)",
+            "assert 'invite_id' in data",
+            "assert isinstance(data['invite_id'], str) and data['invite_id']",
+            "assert data.get('message')"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "idempotent_invite_same_email",
+          "method": "POST",
+          "path": "/invite_user",
+          "scenario_kind": "positive",
+          "focus": "Verify that a second invitation request for the same email returns the original invite_id.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, dict)",
+            "assert 'message' in data"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "invalid_email_format",
+          "method": "POST",
+          "path": "/invite_user",
+          "scenario_kind": "negative",
+          "focus": "Ensure the API rejects malformed email addresses.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "not-an-email"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert isinstance(data, dict)",
+            "assert any('email' in err.get('msg', '').lower() for err in data.get('detail', []))"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "missing_email_field",
+          "method": "POST",
+          "path": "/invite_user",
+          "scenario_kind": "negative",
+          "focus": "Check that the request without the required email field is rejected.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {}
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert isinstance(data, dict)",
+            "assert any('field required' in err.get('msg', '').lower() for err in data.get('detail', []))"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "create_user_valid_invite",
+          "method": "POST",
+          "path": "/create_user",
+          "scenario_kind": "positive",
+          "focus": "Create a user using a valid invite_id obtained from T01.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "invite_id": "__INVITE_ID_1__",
+              "user_name": "__UNIQUE_USERNAME__",
+              "password": "__UNIQUE_PASSWORD__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data, dict)",
+            "assert 'message' in data"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "second_invite_for_other_email",
+          "method": "POST",
+          "path": "/invite_user",
+          "scenario_kind": "negative",
+          "focus": "Create a new invitation for a different unique email to be used in duplicate‑username test.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__"
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert isinstance(data, dict)",
+            "assert 'invite_id' in data"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "duplicate_username_rejection",
+          "method": "POST",
+          "path": "/create_user",
+          "scenario_kind": "negative",
+          "focus": "Attempt to create a second user with the same username as T05 but a different invite_id; expect a 400 error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "invite_id": "__INVITE_ID_2__",
+              "user_name": "__UNIQUE_USERNAME__",
+              "password": "__UNIQUE_PASSWORD_2__"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert isinstance(data, dict)",
+            "assert 'message' in data"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "invalid_invite_id",
+          "method": "POST",
+          "path": "/create_user",
+          "scenario_kind": "negative",
+          "focus": "Verify that using a malformed or unknown invite_id results in a 401 error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "invite_id": "__INVALID_INVITE_ID__",
+              "user_name": "__UNIQUE_USERNAME_2__",
+              "password": "__UNIQUE_PASSWORD_2__"
+            }
+          },
+          "expected_status": [
+            401,
+            422
+          ],
+          "assertions": [
+            "assert isinstance(data, dict)",
+            "if response.status_code != 422:",
+            "assert data.get('message') == 'Invalid invite_id'",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "invite_reuse_after_consumption",
+          "method": "POST",
+          "path": "/create_user",
+          "scenario_kind": "negative",
+          "focus": "Attempt to reuse the invite_id from T01 after it has been consumed; expect a 401 error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "invite_id": "__INVITE_ID_1__",
+              "user_name": "__UNIQUE_USERNAME_2__",
+              "password": "__UNIQUE_PASSWORD_2__"
+            }
+          },
+          "expected_status": [
+            401
+          ],
+          "assertions": [
+            "assert response.status_code == 401",
+            "assert isinstance(data, dict)",
+            "assert data.get('message') == 'Invalid invite_id'"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\UserCreation-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

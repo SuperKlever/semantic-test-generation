@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Profile Collection
+  description: A simple webapp where anyone can add and view user profiles
+  version: 1.0.0
+paths:
+  /add_profile:
+    post:
+      summary: Add a new user profile
+      description: Adds a new user profile with a HTML page and a PNG profile picture.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  description: The username for the profile
+                profile_page:
+                  type: string
+                  format: html
+                  description: The HTML content for the profile page
+                profile_photo:
+                  type: string
+                  format: png
+                  description: The PNG profile picture
+      responses:
+        '201':
+          description: Profile created successfully
+        '403':
+          description: Profile already exists, creation forbidden
+        '400':
+          description: Invalid input
+  /profile/{username}:
+    get:
+      summary: Get user profile
+      description: Retrieves the HTML content for a given username.
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The username for the profile to retrieve
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Profile not found
+  /profile-photo/{username}:
+    get:
+      summary: Get user profile photo
+      description: Retrieves the PNG profile picture for a given username.
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The username for the profile photo to retrieve
+      responses:
+        '200':
+          description: Profile photo retrieved successfully
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Profile photo not found

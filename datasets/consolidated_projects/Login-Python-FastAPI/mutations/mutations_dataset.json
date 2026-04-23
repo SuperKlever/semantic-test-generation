@@ -1,0 +1,34 @@
+{
+  "project": "Login-Python-FastAPI",
+  "original_file": "app.py",
+  "mutations_count": 3,
+  "mutated_files": [
+    {
+      "file": "app_mutation_01.py",
+      "mutation_id": "api_contract_drift.006",
+      "class_id": "api_contract_drift",
+      "subtype": "Семантическое расхождение с response_model",
+      "summary": "Формат поля формально валиден JSON, но нарушает смысл контракта.",
+      "target_line": 377,
+      "change_note": "dict return value coerced to string"
+    },
+    {
+      "file": "app_mutation_02.py",
+      "mutation_id": "business_invariants.001",
+      "class_id": "business_invariants",
+      "subtype": "Пропуск межполевого инварианта",
+      "summary": "Скидка может превысить базовую сумму, операция считается валидной.",
+      "target_line": 370,
+      "change_note": "if-condition negated"
+    },
+    {
+      "file": "app_mutation_03.py",
+      "mutation_id": "human_factor_universal.036",
+      "class_id": "human_factor_universal",
+      "subtype": "Инвертированный знак в арифметике",
+      "summary": "Скидка прибавляется вместо вычитания, и итог системно завышается.",
+      "target_line": 340,
+      "change_note": "binary Add changed to Sub"
+    }
+  ]
+}

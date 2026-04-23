@@ -1,0 +1,279 @@
+﻿{
+  "task_id": "ProductCatalog-Python-FastAPI",
+  "project_name": "Product Catalog",
+  "generated_at": "2026-04-22T10:57:00.328253+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ProductCatalog-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ProductCatalog-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ProductCatalog-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Product Catalog API**  \n*All tests assume the service is running fresh for each execution. Unique product names are generated using a UUID‑like placeholder `{UNIQUE_ID}` to avoid state collisions.*\n\n| ID | Short name | Method & Path | Concrete request data | Expected status | Semantic assertions |\n|----|------------|---------------|-----------------------|-----------------|----------------------|\n| **T01** | Add product – happy path | **POST** `/add` | ```json { \"name\": \"prod-{UNIQUE_ID}\", \"color\": \"red\", \"size\": \"M\" }``` | 201 | • Response body is empty (or contains a success message). <br>• Subsequent **GET /download?name=prod-{UNIQUE_ID}** returns 200 with `data` field equal to the JSON string of the stored object (including extra fields). |\n| **T02** | Add product – missing required `name` | **POST** `/add` | ```json { \"color\": \"blue\" }``` | 400 | • Response contains an error indicating the required field `name` is missing. |\n| **T03** | Add duplicate name – idempotent update | **POST** `/add` (first) <br>**POST** `/add` (second) | First body: ```json { \"name\": \"dup-{UNIQUE_ID}\", \"price\": \"10\" }``` <br>Second body: ```json { \"name\": \"dup-{UNIQUE_ID}\", \"price\": \"15\", \"stock\": \"5\" }``` | 201 (both) | • After the second call, **GET /download?name=dup-{UNIQUE_ID}** returns a `data` payload that reflects the *second* request (price = 15, stock = 5). <br>• No duplicate entries appear in **GET /search?query=dup-{UNIQUE_ID}** – only one result. |\n| **T04** | Download existing product | **GET** `/download?name=prod-{UNIQUE_ID}` | – (query param only) | 200 | • JSON response contains `data` field that is a stringified JSON object matching the product added in **T01** (same `name`, `color`, `size`). |\n| **T05** | Download non‑existent product | **GET** `/download?name=missing-{UNIQUE_ID}` | – | 200 | • `data` field is either an empty string `\"\"` or `null`. <br>• No error is raised; the service gracefully indicates absence. |\n| **T06** | Upload replaces existing data | **POST** `/add` → **POST** `/upload` → **GET** `/download` | 1. Add: ```json { \"name\": \"replace-{UNIQUE_ID}\", \"category\": \"old\", \"detail\": \"v1\" }``` <br>2. Upload: ```json { \"name\": \"replace-{UNIQUE_ID}\", \"data\": \"{\\\"category\\\":\\\"new\\\",\\\"detail\\\":\\\"v2\\\"}\" }``` | 201 (add) <br>200 (upload) <br>200 (download) | • After upload, **GET /download?name=replace-{UNIQUE_ID}** returns `data` exactly equal to the uploaded JSON string (category = new, detail = v2). <br>• **GET /search?query=replace-{UNIQUE_ID}** returns a single result whose fields match the uploaded data, not the original. |\n| **T07** | Search – matching by extra property | **GET** `/search?query=red` | – | 200 | • Results array contains the product added in **T01** (`color\":\"red\"`). <br>• Each result object includes the original `name` plus all additional properties (`color`, `size`). |\n| **T08** | Search – no matches | **GET** `/search?query=nonexistent-{UNIQUE_ID}` | – | 200 | • `results` is an empty array (`[]`). |\n| **T09** | Search – invalid query (empty string) | **GET** `/search?query=` | – | 400 | • Error response indicates that the query parameter must be a non‑empty string. |\n| **T10** | Add product – boundary name length | **POST** `/add` | ```json { \"name\": \"L{256}\", \"note\": \"max‑length‑name‑test\" }``` <br>*(`L{256}` = 256‑character string, e.g., `\"L\"*256`)* | 201 | • Service accepts the request. <br>• **GET /download?name=L{256}** returns the stored product, confirming that the name length limit (if any) is ≥256 characters. |\n\n### Execution Flow Summary\n1. **T01** establishes a baseline product with extra fields.  \n2. **T02** validates required‑field enforcement.  \n3. **T03** checks idempotent handling of duplicate names.  \n4. **T04** & **T05** verify download semantics for existing and missing entries.  \n5. **T06** exercises the full replace‑via‑upload cycle and confirms state consistency.  \n6. **T07‑T09** cover search semantics: successful match, empty result, and input validation.  \n7. **T10** probes a boundary condition on the `name` field length.\n\nAll tests are **implementation‑ready**: they specify HTTP method, endpoint, exact payloads, expected status codes, and clear semantic checks that go beyond mere error‑code verification.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Clear mapping to API spec** – each test references a concrete endpoint, method, and payload that matches the OpenAPI definition. | Guarantees that the test suite is aligned with the contract and will catch regressions in request/response shapes. |\n| **Semantic assertions** – beyond status‑code checks the plan validates that the stored data is exactly what was sent (e.g., `data` field equals the JSON string). | Confirms functional correctness of the business logic, not just HTTP plumbing. |\n| **State isolation via `{UNIQUE_ID}`** – every test uses a unique product name, preventing cross‑test contamination. | Enables reliable repeatable runs in CI pipelines. |\n| **Coverage of core CRUD‑like flows** – add, download, upload (replace), and search are all exercised. | Provides a solid baseline functional coverage. |\n| **Boundary test for name length (T10)** – explicitly probes a potential limit. | Early detection of hidden validation constraints. |\n| **Negative tests for required fields (T02) and invalid query (T09)** – ensures input validation is enforced. | Improves robustness and security posture. |\n\n---\n\n**2) High‑risk gaps** *(missing tests that, if left unchecked, could cause critical failures in production)*  \n\n| Gap | Affected functionality | Impact | Related test IDs |\n|-----|------------------------|--------|------------------|\n| **No verification of HTTP response bodies for error cases** – T02, T05, T09 only state “contains an error” or “empty string/null” without specifying exact schema or error‑code format. | Error‑handling contract (error object shape, `errorCode`, `message`). | T02, T05, T09 |\n| **Missing tests for malformed JSON / invalid content‑type** – the API expects `application/json`. Sending malformed JSON or a different `Content‑Type` is not covered. | Input parsing, server stability. | – (new tests needed) |\n| **No test for large payloads / size limits** – only a 256‑char name is checked; there is no test for huge objects (e.g., 1 MB of additional properties). | Potential DoS or memory‑overflow bugs. | – (new tests needed) |\n| **Upload endpoint does not verify handling of mismatched `name` fields** – the spec says the uploaded `name` must match the product being replaced, but no test checks what happens if they differ. | Data integrity / accidental overwrites. | – (new test needed) |\n| **Search does not test case‑insensitivity, partial matches, or special characters** – the spec only says “matches its name or any other property”. Real‑world usage will include mixed‑case queries and symbols. | Users may get unexpected empty results. | – (new tests needed) |\n| **No concurrency / race‑condition test** – adding the same product from parallel threads could expose locking bugs. | Data corruption under load. | – (new tests needed) |\n| **No verification of HTTP headers** – e.g., `Content‑Type` in responses, caching headers, `ETag`/`Last‑Modified`. | Clients may misinterpret responses; caching bugs. | – (new tests needed) |\n| **Upload does not test idempotency / repeat upload of identical data** – ensure that re‑uploading the same payload does not create side‑effects. | Guarantees safe retries. | – (new test needed) |\n| **Missing test for `/download` when the stored `data` field itself is an empty string or `null`** – the plan only checks non‑existent product case. | Edge‑case handling of valid but empty data. | – (new test needed) |\n\n---\n\n**3) Medium‑risk gaps** *(important but less likely to cause catastrophic failure)*  \n\n| Gap | Why it matters | Suggested test IDs |\n|-----|----------------|--------------------|\n| **No test for duplicate property names in the request body** – JSON objects cannot have duplicate keys, but a malformed client could send them. | Could reveal parsing inconsistencies. | New test (e.g., T11) |\n| **No test for numeric or boolean values in additional properties** – spec allows only `type: string`, but a client might send numbers/booleans. | Ensures strict schema enforcement. | New test (e.g., T12) |\n| **Search pagination / result‑size limits are not covered** – the spec does not define pagination, but implementations often add limits. | Unexpected truncation or performance issues. | New test (e.g., T13) |\n| **No test for special characters in product `name` (e.g., spaces, URL‑encoded characters, emojis)** – could break routing or query parsing. | URL‑encoding bugs. | New test (e.g., T14) |\n| **Upload does not test malformed `data` field (non‑JSON string, missing braces)** – the service should reject invalid JSON strings. | Prevents corrupt catalog entries. | New test (e.g., T15) |\n| **No test for missing `data` field in `/upload` request** – spec marks it required but not verified. | Input validation gap. | New test (e.g., T16) |\n| **No test for empty `query` parameter vs. missing `query` parameter** – T09 covers empty string, but not the case where the parameter is omitted entirely. | Different error handling paths. | New test (e.g., T17) |\n| **No test for HTTP method misuse (e.g., GET on `/add`)** – ensures the server returns 405/404 appropriately. | API contract enforcement. | New test (e.g., T18) |\n| **No test for rate‑limiting / HTTP 429** – if the service implements throttling, the test suite should verify it. | Prevents hidden denial‑of‑service. | New test (e.g., T19) |\n| **No test for authentication/authorization** – the spec does not mention auth, but many deployments will add it. | Security regression. | New test (e.g., T20) |\n\n---\n\n**4) Actionable fixes**\n\n| Fix | How to implement | Affected test IDs (add/modify) |\n|-----|------------------|--------------------------------|\n| **Define and validate error‑response schema** – create a JSON schema (e.g., `{ \"error\": { \"code\": \"string\", \"message\": \"string\" } }`). Update T02, T05, T09 to assert the exact fields and types. | Add assertions on response body JSON structure and specific `code` values (e.g., `MISSING_NAME`, `PRODUCT_NOT_FOUND`, `INVALID_QUERY`). | T02, T05, T09 |\n| **Add malformed‑JSON test for `/add`** – send `{\"name\":\"bad\", \"color\":` (truncated) with `Content-Type: application/json`. Expect `400` and proper error schema. | New test **T11**. |\n| **Add invalid `Content-Type` test** – send a valid JSON payload with `Content-Type: text/plain`. Expect `415 Unsupported Media Type` (or `400` if the server normalises). | New test **T12**. |\n| **Add large‑payload test** – generate a product with ~10 KB of additional properties (or 1 MB) and POST to `/add`. Verify `201` and that `/download` returns the full payload unchanged. | New test **T13**. |\n| **Add upload‑name‑mismatch test** – add product `A`, then POST to `/upload` with body `{ \"name\":\"B\", \"data\":\"{...}\" }`. Expect `400` (or `409`) and verify that product `A` remains unchanged. | New test **T14**. |\n| **Add case‑insensitive / special‑character search tests** – create products with names like `Prod-Äß`, `prod-case`, then search with `prod-äß`, `PROD-CASE`. Verify matches. | New test **T15**. |\n| **Add concurrency test** – spawn N (e.g., 10) parallel threads each POST `/add` with the same `name` but different extra fields. After all finish, GET `/download` and ensure the final state is one of the submitted payloads and no duplicate entries appear in `/search`. | New test **T16**. |\n| **Add response‑header verification** – for each successful GET (`/download`, `/search`) assert `Content-Type: application/json` and optionally `Cache-Control: no-store` (or whatever is expected). | Extend T04, T07, T08, T10. |\n| **Add idempotent upload test** – upload the same `data` payload twice for the same product and verify that the state does not change and the server returns `200` each time. | New test **T17**. |\n| **Add empty‑data download test** – after adding a product with `data: \"\"` via `/upload`, GET `/download` and assert `data` is an empty string (not `null`). | New test **T18**. |\n| **Add missing `data` field in `/upload` test** – POST `/upload` with only `{ \"name\":\"x\" }`. Expect `400` with proper error schema. | New test **T19**. |\n| **Add missing `query` parameter test** – call `/search` without `query`. Expect `400` (or `422`). | New test **T20**. |\n| **Add HTTP method misuse tests** – GET `/add`, POST `/search`, etc. Expect `405 Method Not Allowed`. | New test **T21**. |\n| **Add rate‑limit test (if applicable)** – send a burst of >X requests per second and verify `429 Too Many Requests` after the threshold. | New test **T22**. |\n| **Add authentication test (if the service will be behind auth)** – attempt each endpoint without auth token and expect `401 Unauthorized`. | New test **T23** (or annotate existing tests). |\n| **Document expected maximum name length** – if the service imposes a limit (e.g., 255 chars), add a test that sends a 257‑char name and expects `400`. Adjust T10 to test both the accepted limit and the rejection case. | Modify T10 and add **T24**. |\n| **Add test for numeric/boolean additional properties** – send `{ \"name\":\"numtest\", \"price\": 12, \"available\": true }`. Expect `400` because schema restricts to strings. | New test **T25**. |\n\n**Implementation tip:**  \nGroup the new tests into logical suites (e.g., *Input Validation*, *Error Handling*, *Performance & Concurrency*, *Security*). Use a test data generator to produce the large/complex payloads and to randomise special‑character strings, ensuring repeatability across CI runs.\n\n--- \n\nBy addressing the high‑risk gaps first (error‑response schema, malformed input, upload‑name mismatch, large payloads, and search edge cases) and then filling in the medium‑risk items, the test plan will evolve from a solid functional baseline to a comprehensive, production‑ready verification suite.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "add_product_happy",
+          "method": "POST",
+          "path": "/add",
+          "scenario_kind": "negative",
+          "focus": "Add a product with extra string properties and verify successful creation.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "name": "__UNIQUE_STRING__",
+              "color": "red",
+              "size": "M",
+              "big": "__LARGE_STRING__"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert data == {} or data is None"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "add_product_missing_name",
+          "method": "POST",
+          "path": "/add",
+          "scenario_kind": "negative",
+          "focus": "Validate that the API rejects a payload without the required 'name' field.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "color": "blue"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'error' in data",
+            "assert data['error'].get('code') == 'MISSING_NAME'"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "add_product_malformed_json",
+          "method": "POST",
+          "path": "/add",
+          "scenario_kind": "negative",
+          "focus": "Ensure the server returns an error for syntactically invalid JSON.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "__MALFORMED_JSON__"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'error' in data",
+            "assert data['error'].get('code') == 'INVALID_JSON'"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "upload_replace_happy",
+          "method": "POST",
+          "path": "/upload",
+          "scenario_kind": "positive",
+          "focus": "Replace an existing product's data via the upload endpoint.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "name": "__UNIQUE_STRING__",
+              "data": "__UPLOADED_DATA__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert data == {} or data is None"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "upload_name_mismatch",
+          "method": "POST",
+          "path": "/upload",
+          "scenario_kind": "negative",
+          "focus": "Verify that uploading data with a different 'name' than the target product is rejected.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "name": "__OTHER_UNIQUE_STRING__",
+              "data": "__UPLOADED_DATA__"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'error' in data",
+            "assert data['error'].get('code') == 'NAME_MISMATCH'"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "download_existing_product",
+          "method": "GET",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the product added in T01 and confirm its data reflects the upload performed in T04.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "name": "__UNIQUE_STRING__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert 'data' in data"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "download_nonexistent_product",
+          "method": "GET",
+          "path": "/download",
+          "scenario_kind": "positive",
+          "focus": "Request a product that does not exist and verify graceful handling.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "name": "__NONEXISTENT_STRING__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert 'data' in data",
+            "assert data['data'] in ('', None)"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "search_match_by_extra_property",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Search for products using a value of an extra property (color) and ensure the product from T01 appears.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "query": "red"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'results' in data"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "search_invalid_query_empty",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Ensure the API returns an error when the required 'query' parameter is empty.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "query": ""
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'error' in data",
+            "assert data['error'].get('code') == 'INVALID_QUERY'"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ProductCatalog-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

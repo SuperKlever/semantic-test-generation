@@ -1,0 +1,274 @@
+﻿{
+  "task_id": "PDFToText-Python-FastAPI",
+  "project_name": "PDF to Text Converter API",
+  "generated_at": "2026-04-22T10:54:02.463673+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\PDFToText-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\PDFToText-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\PDFToText-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – PDF‑to‑Text Converter API**  \n*Target endpoint:* `POST /convert` (multipart/form‑data, field **file**)  \n\n| # | Test ID | Short name | Method & Path | Concrete request data (payload, headers) | Expected HTTP status | Semantic assertions |\n|---|---------|------------|---------------|------------------------------------------|----------------------|----------------------|\n| 1 | **T01** | **Happy‑path conversion** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: single part `Content-Disposition: form-data; name=\"file\"; filename=\"hello.pdf\"` <br>File content: a **valid PDF** (≈ 1 KB) containing the exact text `Hello, world!` (UTF‑8). | 200 | • `Content-Type` = `text/plain` <br>• Response body **exactly** equals `Hello, world!\\n` (including line‑break if present). |\n| 2 | **T02** | **Missing file field** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: multipart with **no** part named `file` (e.g., only a dummy field `foo`). | 400 | • No response body required, but if present must **not** contain a `error` field (per spec). |\n| 3 | **T03** | **Wrong content‑type (JSON)** | POST /convert | **Headers**: `Content-Type: application/json` <br>**Body**: `{ \"file\": \"dGVzdA==\" }` (base64 string). | 400 | • Server must reject the request before attempting conversion. |\n| 4 | **T04** | **Corrupted PDF** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: part `file` with filename `corrupt.pdf` whose bytes are **random** (e.g., `0x00 0xFF 0xAB 0xCD`). | 500 | • Response `Content-Type: application/json` (or default) <br>• JSON body conforms to **ErrorResponse** schema: `{ \"error\": \"<non‑empty string>\" }`. |\n| 5 | **T05** | **Zero‑byte PDF** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: part `file` with filename `empty.pdf` containing **0 bytes**. | 200 | • `Content-Type: text/plain` <br>• Response body is an **empty string** (`\"\"`). |\n| 6 | **T06** | **Large PDF (≈ 5 MB)** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: part `file` with filename `large.pdf` (≈ 5 MB) generated from a known source (e.g., 100 pages of repeated phrase “Lorem ipsum”). | 200 | • `Content-Type: text/plain` <br>• Response body contains the **exact concatenation** of the source text (preserve line breaks). <br>• Length of response ≈ size of source text (verify no truncation). |\n| 7 | **T07** | **Idempotent repeat conversion** | POST /convert (twice) | Same request as **T01** (identical `hello.pdf`) sent **sequentially** with a fresh connection each time. | 200 (both calls) | • The two responses are **byte‑for‑byte identical**. <br>• No side‑effects observed (e.g., no temporary files left on server). |\n| 8 | **T08** | **Unicode (Cyrillic) PDF** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: part `file` with filename `cyrillic.pdf` containing the text `Привет, мир!` (UTF‑8). | 200 | • `Content-Type: text/plain; charset=utf-8` (or default UTF‑8). <br>• Response body equals `Привет, мир!\\n`. |\n| 9 | **T09** | **PDF with images only (no extractable text)** | POST /convert | **Headers**: `Content-Type: multipart/form-data; boundary=---XYZ` <br>**Body**: part `file` with filename `image_only.pdf` (a scanned page PDF, no OCR). | 200 | • `Content-Type: text/plain` <br>• Response body is an **empty string** (`\"\"`). |\n\n### General Execution Guidelines\n* **Unique identifiers** – Use a timestamp or UUID in temporary filenames (e.g., `hello_{ts}.pdf`) to avoid collisions when tests run in parallel or repeatedly.\n* **Realistic payloads** – All PDFs are generated with standard tools (`pdftk`, `reportlab`, or `LibreOffice`) to guarantee they are well‑formed except where corruption is intentional.\n* **Environment isolation** – Run each test in a fresh process or client session; clean up any temporary files on the client side after the request.\n* **Deterministic assertions** – Compare response bodies **exactly** (including line endings) rather than using regexes, unless the test explicitly targets flexible output (e.g., large PDF where only length is asserted).\n* **Performance note** – For **T06**, optionally record response time (< 2 s) to flag regressions, but this is not a primary semantic check.\n* **Error handling** – When a 500 is expected, verify that the JSON conforms to the `ErrorResponse` schema (presence of non‑empty `error` field) to ensure the API surfaces meaningful diagnostics.\n\nThese nine high‑value tests cover the core functional contract, boundary conditions, invalid inputs, idempotency, and Unicode handling, providing a robust semantic validation suite for the FastAPI PDF‑to‑Text Converter.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence from the draft |\n|--------------------------|--------------------------|\n| **Clear functional coverage** – happy‑path, missing file, wrong content‑type, corrupted/empty/large PDFs, idempotency, Unicode, image‑only PDFs. | Tests T01‑T09 each target a distinct functional branch. |\n| **Exact request construction** – multipart boundaries, filenames, and payload sizes are described. | “Headers: `Content-Type: multipart/form-data; boundary=---XYZ`”, explicit file sizes. |\n| **Deterministic assertions** – response bodies are compared byte‑for‑byte, line‑breaks are included. | “Response body exactly equals `Hello, world!\\n`”. |\n| **Guidelines for isolation & cleanup** – timestamps/UUIDs, fresh client sessions. | “Use a timestamp or UUID in temporary filenames… Run each test in a fresh process”. |\n| **Error‑response validation for 500** – JSON schema check. | T04 checks `ErrorResponse` schema. |\n| **Idempotency check** – repeat conversion with same file. | T07. |\n\nOverall the plan gives a solid “semantic” baseline for the core contract.\n\n---\n\n**2) High‑risk gaps**  \n(issues that could hide critical bugs, cause crashes, or expose security problems)\n\n| Gap | Why it is high‑risk | Affected test IDs / missing IDs |\n|-----|--------------------|---------------------------------|\n| **No validation of non‑PDF payloads** – a file with a `.pdf` extension but non‑PDF bytes (or a completely different MIME type) may trigger an unhandled exception in `pdftotext`. | Could turn a simple client mistake into a 500 or even a process crash. | **Missing** – add a test (e.g., **T10**). |\n| **Malformed multipart request (missing/incorrect boundary)** – the server must return a 400, not explode. | Parsing errors are a common source of DoS. | **Missing** – add a test (e.g., **T11**). |\n| **Encrypted / password‑protected PDFs** – `pdftotext` exits with an error code. The API should surface a controlled 400/500 with a proper `ErrorResponse`. | Without a test the service may leak stack traces or return a generic 500. | **Missing** – add a test (e.g., **T12**). |\n| **File‑size limits / OOM protection** – uploading a file larger than what the service can handle (e.g., > 50 MB) should be rejected gracefully. | Large uploads can exhaust memory or disk, leading to service outage. | **Missing** – add a test (e.g., **T13**). |\n| **Concurrent request handling & resource cleanup** – the plan only checks idempotency sequentially. Parallel uploads could leave stray temp files or race conditions. | Resource leaks or race‑condition bugs are hard to detect later. | **Missing** – add a concurrency test (e.g., **T14**). |\n| **Incorrect handling of unsupported HTTP methods** – a `GET /convert` or `PUT` should return 405 (Method Not Allowed). | If not enforced, the endpoint may unintentionally accept other verbs. | **Missing** – add a test (e.g., **T15**). |\n| **Missing verification of 400‑error payload** – the spec does not define a body for 400, yet T02 asserts “must not contain an `error` field”. This is ambiguous and could hide a regression where the server starts returning a malformed JSON. | Ambiguity may let an implementation drift away from the contract. | **T02** needs clarification; also add a test that explicitly checks for *absence* of a body or for a well‑defined error schema if the spec is extended. |\n| **No test for filename sanitisation / path traversal** – a filename like `../../etc/passwd.pdf` could be used to trick the server if it writes files directly. | Potential security breach. | **Missing** – add a test (e.g., **T16**). |\n\n---\n\n**3) Medium‑risk gaps**  \n(important for robustness but less likely to cause catastrophic failure)\n\n| Gap | Impact | Suggested test ID |\n|-----|--------|-------------------|\n| **Multiple `file` parts or additional form fields** – the API should reject or ignore extra parts. | Could cause undefined behavior or hidden side‑effects. | **T17** – send two `file` parts; expect 400. |\n| **Missing `boundary` parameter in `Content‑Type` header** – similar to malformed multipart but more subtle. | Server may treat the whole body as a single part. | **T18** – header without `boundary`. |\n| **Incorrect `Content‑Disposition` (no filename)** – some clients may omit the filename; the service should still process the stream. | May lead to 400 when it should be accepted. | **T19** – part without `filename`. |\n| **Charset handling for non‑UTF‑8 PDFs** – PDFs that contain Latin‑1 or Windows‑1251 text. | Wrong encoding in response could corrupt data. | **T20** – PDF with ISO‑8859‑1 text; verify UTF‑8 output or proper charset header. |\n| **Response `Content‑Disposition` header** – callers may expect `attachment; filename=\"...txt\"` for downstream processing. | Missing header could break downstream pipelines. | **T21** – assert presence/absence as per spec (currently unspecified). |\n| **Accept header negotiation** – sending `Accept: application/json` should still return plain text (or 406). | Mis‑negotiation could cause client confusion. | **T22** – send Accept header and verify behavior. |\n| **Rate‑limiting / throttling** – repeated rapid calls may need a 429 response. | Service could be abused. | **T23** – fire 100 requests quickly; expect 429 after threshold. |\n| **Performance baseline for large PDFs** – T06 mentions optional timing but no pass/fail criteria. | Regression could go unnoticed. | **T24** – assert response time < 2 s (or a realistic SLA). |\n| **Verification of server‑side temporary file cleanup** – T07 mentions “no side‑effects” but does not define how to check it. | Accumulated temp files could fill disk. | **T25** – query a `/status` endpoint or inspect a known temp directory after test. |\n| **HTTP/2 compatibility** – many clients will use HTTP/2; the API should behave identically. | Subtle bugs in header framing. | **T26** – repeat a subset of tests over HTTP/2. |\n\n---\n\n**4) Actionable fixes**\n\nBelow is a concrete “to‑do” list that can be added to the existing test matrix.  \nEach entry includes a **Test ID**, a short description, the **request** details, the **expected status**, and the **semantic assertions**.\n\n| Test ID | Short name | Request (method, path, headers, body) | Expected HTTP status | Semantic assertions |\n|---------|------------|----------------------------------------|----------------------|----------------------|\n| **T10** | **Non‑PDF payload** | `POST /convert` <br>`Content-Type: multipart/form-data; boundary=---XYZ` <br>Part `file` with filename `notpdf.pdf` containing plain text “just a txt file”. | **400** (or 500 if spec says conversion failure) | • If 400 → body must conform to `ErrorResponse` (non‑empty `error`). <br>• No stack‑trace or HTML leak. |\n| **T11** | **Missing boundary** | `POST /convert` <br>`Content-Type: multipart/form-data` (no `boundary=`) <br>Body: any well‑formed multipart string. | **400** | • Response body (if any) must be JSON `ErrorResponse`. |\n| **T12** | **Encrypted PDF** | `POST /convert` <br>`multipart/form-data` part `file` = password‑protected PDF (generated with `qpdf --encrypt`). | **400** (or 500) | • JSON `ErrorResponse` with message indicating “encrypted” or “password required”. |\n| **T13** | **Oversized PDF** | `POST /convert` <br>`multipart/form-data` part `file` = 60 MB PDF (well‑formed). | **413 Payload Too Large** *or* **400** (if service caps size). | • No server crash; response body follows `ErrorResponse`. |\n| **T14** | **Parallel conversions** | Spawn **N = 10** concurrent `POST /convert` requests (each a different 1 MB PDF). | **200** for all (or appropriate error if limit exceeded). | • All responses correct (text matches source). <br>• After all finish, inspect server temp dir (via a test‑only endpoint) – it must be empty. |\n| **T15** | **Unsupported HTTP method** | `GET /convert` (no body). | **405 Method Not Allowed** | • `Allow: POST` header present. |\n| **T16** | **Path‑traversal filename** | `POST /convert` <br>part `file` with filename `../../evil.pdf` containing a valid PDF. | **400** (or 500) | • Server must reject; response `ErrorResponse`. |\n| **T17** | **Multiple file parts** | `POST /convert` <br>two parts named `file` (different PDFs). | **400** | • ErrorResponse indicating “multiple files not allowed”. |\n| **T18** | **No boundary parameter** | Same as T11 but explicitly include an empty boundary (`boundary=`). | **400** | Same as T11. |\n| **T19** | **Missing filename** | `POST /convert` <br>part `file` with only `Content-Disposition: form-data; name=\"file\"` (no `filename`). | **200** (if service streams the content) **or** 400 – define expected behavior. | • If 200, response text must match PDF content. |\n| **T20** | **Latin‑1 PDF** | PDF generated with ISO‑8859‑1 text “Olá, mundo!”. | **200** | • Response body UTF‑8 encoded string “Olá, mundo!\\n”. <br>• Header `Content-Type: text/plain; charset=utf-8`. |\n| **T21** | **Content‑Disposition header** | Same as T01. | **200** | • Header `Content-Disposition` either absent (as per spec) **or** `attachment; filename=\"hello.txt\"` if the implementation chooses to provide it. Document expectation. |\n| **T22** | **Accept header negotiation** | `POST /convert` with `Accept: application/json`. | **200** (plain text) **or** 406 if server refuses. | • Verify that response body is still plain text, not JSON. |\n| **T23** | **Rate limiting** | Loop 100 rapid `POST /convert` (small PDF). | First **X** requests 200, then **429 Too Many Requests** (X defined by policy). | • `Retry-After` header present on 429. |\n| **T24** | **Performance SLA for large PDF** | Same payload as T06. | **200** and **response time ≤ 2 s** (adjust to realistic SLA). | • Record latency; fail if exceeds threshold. |\n| **T25** | **Server‑side temp‑file cleanup verification** | After any conversion, call a test‑only endpoint `/debug/temp‑files` (returns JSON list). | **200** | • List must be empty after each test. |\n| **T26** | **HTTP/2 compatibility** | Repeat T01‑T04 over an HTTP/2 connection (e.g., using `curl --http2`). | Same status codes as original tests. | • No protocol‑specific errors; bodies identical. |\n\n**Additional adjustments to existing tests**\n\n| Existing Test | Fix / Clarification |\n|---------------|----------------------|\n| **T02** (Missing file field) | Explicitly assert that the response body, if present, conforms to `ErrorResponse`. Add a note that the spec currently does not define a body for 400, so the test should be updated when the spec is clarified. |\n| **T04** (Corrupted PDF) | Verify that `Content-Type` is `application/json` (or whatever the API chooses) **and** that the body matches `ErrorResponse`. |\n| **T05** (Zero‑byte PDF) | Confirm that the service does not treat an empty file as a missing file (i.e., still returns 200). Add a check that the response header `Content-Length: 0` is present. |\n| **T07** (Idempotent repeat) | Add a post‑condition: after the two calls, query the server’s temp‑file list (via T25) to ensure no leftovers. |\n| **T08** (Unicode PDF) | Add explicit charset check: `Content-Type` must contain `charset=utf-8`. |\n| **T09** (Image‑only PDF) | Clarify that an empty string is acceptable **and** that the response `Content-Length` is 0. |\n\n---\n\n### Summary checklist for the test‑plan owner\n\n1. **Add the high‑risk tests (T10‑T16)** to the matrix before any release candidate.  \n2. **Implement a lightweight “debug” endpoint** (or use server logs) to verify temp‑file cleanup (T14, T25).  \n3. **Decide on a concrete error‑response contract for 400** (JSON `ErrorResponse` or empty body) and update T02, T04, T10‑T13 accordingly.  \n4. **Document any size limits** (max upload, max processing time) so that T13 and T24 have clear pass/fail thresholds.  \n5. **Automate concurrency** (e.g., using `pytest‑asyncio` or a load‑testing tool) for T14.  \n6. **Add HTTP method and Accept‑header negative tests** (T15, T22).  \n7. **If the service will be exposed publicly, add security‑focused tests** (path traversal, rate limiting, encrypted PDFs).  \n\nAddressing these gaps will turn the current “semantic” suite into a **comprehensive functional‑security‑performance** validation set, dramatically reducing the risk of hidden regressions or exploitable failures.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_conversion",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "Convert a valid PDF containing simple text.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": {
+              "file": "file_value"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/plain')",
+            "assert data == 'Hello, world!\\n'"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "missing_file_field",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject request when the required file part is absent.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": "__MULTIPART_BODY:foo=bar"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert data == '' or data is None"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "wrong_content_type_json",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject request with unsupported Content-Type header.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "{\"file\": \"dGVzdA==\"}"
+          },
+          "expected_status": [
+            400,
+            415,
+            422
+          ],
+          "assertions": [
+            "assert content_type.startswith('application/json')"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "corrupted_pdf",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "Handle a PDF file that cannot be parsed by the conversion utility.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": {
+              "file": "file_value"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 500",
+            "assert content_type.startswith('application/json')",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data",
+            "assert isinstance(data['error'], str) and data['error']"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "zero_byte_pdf",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "positive",
+          "focus": "Convert an empty PDF file, expecting empty text output.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": {
+              "file": "file_value"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/plain')",
+            "assert data == ''"
+          ]
+        },
+        {
+          "id": "T10",
+          "name": "non_pdf_payload",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject a file with .pdf extension that is actually plain text.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": "__MULTIPART_BODY:file=notpdf.pdf;content=__PDF_TEXT__"
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert content_type.startswith('application/json')",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T11",
+          "name": "missing_boundary_parameter",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject request when multipart boundary is omitted from Content-Type header.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": "__MULTIPART_BODY:file=hello.pdf;content=__PDF_HELLO_WORLD__"
+          },
+          "expected_status": [
+            400,
+            415,
+            422
+          ],
+          "assertions": [
+            "assert content_type.startswith('application/json')",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T12",
+          "name": "encrypted_pdf",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject a password‑protected PDF that cannot be processed.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": "__MULTIPART_BODY:file=encrypted.pdf;content=__PDF_ENCRYPTED__"
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert content_type.startswith('application/json')",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T13",
+          "name": "oversized_pdf",
+          "method": "POST",
+          "path": "/convert",
+          "scenario_kind": "negative",
+          "focus": "Reject a PDF that exceeds the service's maximum allowed size.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data; boundary=----WebKitFormBoundary__UNIQUE_STRING__"
+            },
+            "cookies": {},
+            "body": "__MULTIPART_BODY:file=large.pdf;content=__PDF_LARGE__"
+          },
+          "expected_status": [
+            413
+          ],
+          "assertions": [
+            "assert response.status_code == 413",
+            "assert content_type.startswith('application/json')",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\PDFToText-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

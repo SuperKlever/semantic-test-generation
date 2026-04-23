@@ -1,0 +1,291 @@
+﻿{
+  "task_id": "Login-Python-FastAPI",
+  "project_name": "LoginAPI",
+  "generated_at": "2026-04-22T10:44:02.832856+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Login-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Login-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Login-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – LoginAPI (FastAPI)**  \n*All tests assume the service is running at `http://localhost:8000`.  Use a fresh UUID‑based email for each run (e.g., `user-{{uuid}}@example.com`).*  \n\n| ID | Name | Method & Path | Request (JSON / Headers) | Expected HTTP(s) | Semantic Assertions |\n|----|------|----------------|--------------------------|------------------|----------------------|\n| **T01** | **Register – happy path** | POST `/register` | **Headers**: `Content-Type: application/json`  <br>**Body**: `{ \"email\": \"user-{{uuid}}@example.com\", \"password\": \"StrongPass!23\", \"name\": \"Alice Tester\" }` | **201** (Created) | • Response body contains `\"message\": \"Registration successful\"`.<br>• Contains a non‑empty `\"userId\"` field of type string (UUID or numeric).<br>• No `\"error\"` field. |\n| **T02** | **Register – duplicate email (idempotency)** | POST `/register` | Same request as **T01** (repeat with identical email). | **400** (Bad Request) | • `\"message\"` equals *“Email already in use or invalid data”* (or contains “already in use”).<br>• No new `\"userId\"` is created (i.e., response does not include it). |\n| **T03** | **Register – invalid email format** | POST `/register` | `{ \"email\": \"not-an-email\", \"password\": \"Pass123!\", \"name\": \"Bob\" }` | **400** | • `\"message\"` indicates invalid data (e.g., contains “invalid” or “email”).<br>• No `\"userId\"` returned. |\n| **T04** | **Register – empty password (boundary)** | POST `/register` | `{ \"email\": \"user-{{uuid}}2@example.com\", \"password\": \"\", \"name\": \"Charlie\" }` | **400** | • `\"message\"` signals invalid data (password policy violation). |\n| **T05** | **Login – happy path (after successful registration)** | POST `/login` | **Headers**: `Content-Type: application/json`  <br>**Body**: `{ \"email\": \"user-{{uuid}}@example.com\", \"password\": \"StrongPass!23\" }` | **200** | • `\"message\"` equals *“Login successful”*.<br>• `\"token\"` is a non‑empty string matching JWT pattern `^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$`.<br>• Token length > 20 characters. |\n| **T06** | **Login – wrong password** | POST `/login` | `{ \"email\": \"user-{{uuid}}@example.com\", \"password\": \"WrongPass!\" }` | **401** | • `\"message\"` equals *“Invalid email or password”*.<br>• No `\"token\"` field present. |\n| **T07** | **Login – non‑existent email** | POST `/login` | `{ \"email\": \"ghost-{{uuid}}@example.com\", \"password\": \"AnyPass123\" }` | **401** | Same assertions as **T06**. |\n| **T08** | **Token format validation** (stand‑alone) | POST `/login` (reuse successful login from **T05**) | Use the token returned in **T05**. | **200** (already verified) | • Decode the three JWT segments (Base64URL) – each segment must be decodable without error.<br>• Header segment JSON contains `\"alg\"` and `\"typ\":\"JWT\"`.<br>• Payload segment includes `\"sub\"` or `\"email\"` claim matching the logged‑in email (optional, based on implementation). |\n| **T09** | **Stateful flow – register → login → token reuse** | 1️⃣ POST `/register` (new unique email) → 2️⃣ POST `/login` with same credentials → 3️⃣ (optional) call a protected dummy endpoint `/profile` with `Authorization: Bearer <token>` if such exists. | Step 1 body as in **T01** (new email).<br>Step 2 body uses same email/password.<br>Step 3 header `Authorization: Bearer <token-from‑step‑2>`. | Step 1 **201**, Step 2 **200**, Step 3 **200** (or **401** if endpoint not protected – treat as “token accepted”). | • After registration, login succeeds (same assertions as **T05**).<br>• Token from step 2 is accepted by downstream endpoint (status 200), proving token validity and proper bearer handling.<br>• No additional state is created on repeated login (idempotent). |\n\n### Additional Implementation Notes\n* **Unique identifiers** – generate `{{uuid}}` at test start (e.g., `uuid4()`); embed in email fields to avoid cross‑run collisions.\n* **Headers** – always send `Content-Type: application/json`. For token‑protected calls, add `Authorization: Bearer <token>`.\n* **Boundary values** – password length policy is not defined; using empty string tests the lower boundary. Adjust if the service enforces a minimum length.\n* **Flaky avoidance** – all payloads are deterministic; no random timing or external dependencies.\n* **Semantic focus** – assertions verify business‑level outcomes (registration success, duplicate handling, proper error messages, JWT structure) rather than merely status‑code correctness.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Clear, deterministic data** – uses a UUID‑based email per run, eliminating cross‑run contamination. | Guarantees repeatability and prevents flaky “email already in use” failures. |\n| **Happy‑path coverage** – T01 (register) → T05 (login) → T09 (stateful flow) validates the core success scenario end‑to‑end. | Confirms that the primary business flow works as advertised. |\n| **Semantic assertions** – checks for specific messages, presence/absence of fields, JWT pattern, and payload decoding (T05, T08). | Goes beyond status‑code checks and validates business‑level output. |\n| **Idempotency test for duplicate registration** – T02 explicitly repeats the same request. | Verifies that the service does not silently create duplicate accounts. |\n| **Boundary test for empty password** – T04. | Shows that at least the lower boundary is considered. |\n| **Reusable token validation** – T08 decodes the JWT, T09 exercises a protected endpoint (if present). | Demonstrates that the token can be consumed by downstream services. |\n| **Implementation notes** – UUID generation, header requirements, flaky‑avoidance guidance. | Makes the plan easy to adopt by any test runner. |\n\n---\n\n**2) High‑risk gaps**  \n*(Missing tests that could let a serious defect slip into production.)*\n\n| Gap | Affected test IDs | Risk description |\n|-----|-------------------|------------------|\n| **Missing required‑field validation** – no test where `email`, `password`, or `name` is omitted in `/register`, nor where `email` or `password` is omitted in `/login`. | – | The API could return 500 or an ambiguous message, exposing internal errors or allowing malformed data to be stored. |\n| **Invalid‑JSON / wrong `Content‑Type` handling** – no test sending malformed JSON or `Content-Type: text/plain`. | – | Could cause the server to crash or leak stack traces, a classic DoS vector. |\n| **Invalid or tampered JWT handling** – no test with an expired token, a token with altered payload, or a completely random string. | – (related to T08/T09) | If the service accepts malformed tokens, authentication is broken; if it leaks token‑validation errors, it may reveal implementation details. |\n| **Rate‑limiting / brute‑force protection** – no test that repeatedly hits `/login` with wrong credentials. | – | Allows credential‑stuffing attacks; missing this test may let a vulnerable endpoint go to production. |\n| **Token expiration / revocation** – no test that a token becomes invalid after a reasonable TTL or after logout (if logout exists). | – | Clients could keep using stale tokens indefinitely, a security breach. |\n| **Unauthenticated access to protected resources** – no test that a protected endpoint (e.g., `/profile`) returns **401/403** when the `Authorization` header is missing or malformed. | T09 (assumes existence) but does not verify the negative case. | Guarantees that the bearer‑auth guard is actually enforced. |\n| **Case‑sensitivity of email** – no test registering `User@Example.com` then logging in with `user@example.com`. | – | If the service treats emails case‑sensitively, duplicate accounts could be created, breaking uniqueness guarantees. |\n| **SQL/NoSQL injection / special‑character handling** – no test with email/password containing quotes, semicolons, or Unicode characters. | – | May expose injection vulnerabilities. |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Important but less likely to cause a catastrophic failure.)*\n\n| Gap | Affected test IDs | Why it matters |\n|-----|-------------------|----------------|\n| **Password‑policy edge cases** – only empty password is tested; no test for minimum length, required character classes, or overly long passwords. | T04 only covers empty. | Weak or overly permissive policies can be exploited; long passwords may trigger buffer overflows. |\n| **Maximum payload size** – no test sending a huge JSON body (e.g., 1 MB). | – | Could cause the server to allocate excessive memory or reject legitimate large inputs. |\n| **Method‑Not‑Allowed checks** – no test that `GET /login` or `GET /register` returns **405**. | – | Guarantees the API adheres to the contract and does not expose unintended behavior. |\n| **Response schema validation** – tests only look for a few fields; they do not assert that no extra fields appear or that required fields are always present. | All tests rely on “message” only. | Missing fields could break downstream consumers; extra fields may leak internal data. |\n| **Whitespace handling** – no test where email or password contains leading/trailing spaces. | – | Some implementations trim silently, others treat as part of the credential, leading to user confusion. |\n| **Internationalised email addresses** – no test with Unicode domain or local‑part. | – | Modern services must support IDN; failure may reject valid users. |\n| **Concurrent duplicate registration** – no test that two parallel requests with the same email result in a single account. | – | Race conditions could create duplicate rows. |\n| **Security headers** – no verification of `Strict-Transport-Security`, `X-Content-Type-Options`, `CORS` etc. | – | Missing headers can be exploited by browsers or man‑in‑the‑middle attacks. |\n| **Logging of sensitive data** – not covered by functional tests but worth a quick check (e.g., password not echoed back). | – | Prevents accidental credential leakage in logs or error responses. |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete test additions/adjustments, each with a suggested ID that fits the existing numbering scheme.\n\n| New / Modified ID | Title | Description / Steps | Expected outcome |\n|-------------------|-------|----------------------|------------------|\n| **T10** | Register – missing required fields | Send three separate POST `/register` requests, each omitting one of `email`, `password`, `name`. Use valid JSON for the others. | **400** with a message indicating the missing field; no `userId` returned. |\n| **T11** | Register – malformed JSON / wrong Content‑Type | POST `/register` with body `\"{ email: 'a', password: 'b' }\"` (invalid JSON) and header `Content-Type: text/plain`. | **400** (or **415**) and a generic “Invalid request payload” message; server must not crash. |\n| **T12** | Login – missing required fields | Omit `email` in one request, omit `password` in another. | **400** with appropriate missing‑field message; no token. |\n| **T13** | Login – malformed JSON / wrong Content‑Type | Same idea as T11 but on `/login`. | **400** (or **415**) with safe error message. |\n| **T14** | JWT – tampered token | Take a valid token from T05, alter one character in the payload segment, then call a protected endpoint (`/profile`). | **401** (or **403**) – token rejected; server does not return internal error. |\n| **T15** | JWT – expired token | (If the API issues `exp` claim) generate a token with a short TTL (e.g., 1 s), wait 2 s, then call `/profile`. | **401** – token considered expired. |\n| **T16** | Rate‑limit / brute‑force protection | Loop 20 times sending `/login` with a valid email but wrong password. Verify that after a configurable threshold (e.g., 5 attempts) the response becomes **429 Too Many Requests** (or at least a consistent delay). | Either **429** or a noticeable throttling behavior; no server crash. |\n| **T17** | Unauthenticated access to protected endpoint | Call `/profile` (or any known protected route) **without** `Authorization` header. | **401** (or **403**) – token required. |\n| **T18** | Email case‑sensitivity | Register with `UserCase@example.com`, then attempt login with `usercase@example.com`. | Login should succeed (case‑insensitive) **or** registration should have rejected duplicate regardless of case – whichever is the intended policy, the test asserts the chosen behavior. |\n| **T19** | Password policy – minimum length & character set | Try passwords of length 1, 5, 7 (below assumed policy of 8) and a password with only letters, then a password meeting all rules (e.g., `Aa1!Aa1!`). | All below‑policy attempts → **400** with “password does not meet policy”; valid password → **201** (register) / **200** (login). |\n| **T20** | Password policy – maximum length | Send a password of 1024 characters (or the documented max). | Either **201/200** if allowed, or **400** with “password too long”. |\n| **T21** | Large payload size | POST `/register` with a JSON body of ~1 MB (e.g., a huge `name` field). | Server should return **413 Payload Too Large** or **400**; must not crash or hang. |\n| **T22** | Method‑Not‑Allowed | Send a `GET /login` and `GET /register`. | **405 Method Not Allowed** with appropriate `Allow: POST` header. |\n| **T23** | Response schema strictness | For a successful registration, assert that the JSON contains **exactly** `message` and `userId` (no extra fields). Use a JSON schema validator. | Pass only if schema matches; any extra fields cause failure. |\n| **T24** | Whitespace handling | Register/login with email `\"  user@example.com  \"` and password `\"  Pass123!  \"`. | Service should trim whitespace (if documented) or reject with **400**; test asserts the documented behavior. |\n| **T25** | Internationalised email support | Register with `用户@例子.测试` (Unicode local‑part and domain). | **201** if supported, otherwise **400** with clear “invalid email” message. |\n| **T26** | Concurrent duplicate registration | Fire two parallel POST `/register` requests with the **same** UUID email. Use a thread pool or async calls. | One request returns **201**, the other **400** (duplicate). No race‑condition duplicate entries in DB. |\n| **T27** | Security headers presence | After any successful request, inspect response headers for `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, and appropriate CORS headers. | All required headers present with secure values. |\n| **T28** | No password echo in error responses | Trigger a registration error (e.g., duplicate email) and verify that the response body does **not** contain the submitted password. | Password absent; only generic error fields. |\n\n**Adjustments to existing tests**\n\n| Existing ID | Suggested tweak |\n|-------------|-----------------|\n| **T04** (empty password) | Add a comment that this is a *lower‑boundary* test; also add a complementary test for a *very long* password (T20). |\n| **T05** (happy‑path login) | After extracting the token, immediately reuse it in a negative test (missing `Bearer` prefix) to confirm proper header parsing. |\n| **T08** (token format) | Extend to also verify the `exp` claim exists and is a future timestamp (if the API includes it). |\n| **T09** (stateful flow) | Split into two separate tests: T09‑a (register → login) and T09‑b (login → protected endpoint) to isolate failures. Also add a negative sub‑step: call `/profile` with an **invalid** token and expect **401**. |\n\n---\n\n### Quick checklist for the test‑author\n\n1. **Add the high‑risk tests (T10‑T18) first** – they protect authentication and data integrity.  \n2. **Implement a JSON‑schema validator** (e.g., `jsonschema` library) and run it on every response to enforce strict schema compliance (covers T23).  \n3. **Parameterise the UUID generator** so that it can be reused across the new tests without duplication.  \n4. **Make the test runner capable of parallel execution** (for T26) and of waiting for token expiration (T15).  \n5. **Document the expected security‑header values** in a separate “Non‑functional” section of the test plan.  \n\nBy plugging these gaps, the test suite will move from “covers the happy path” to “exercises the full security, validation, and robustness envelope” required for any authentication service.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "register_happy_path",
+          "method": "POST",
+          "path": "/register",
+          "scenario_kind": "positive",
+          "focus": "Create a new user with valid data",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "__UNIQUE_PASSWORD__",
+              "name": "__UNIQUE_NAME__"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 201",
+            "assert data.get('message') == 'Registration successful'",
+            "assert 'error' not in data"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "register_duplicate_email",
+          "method": "POST",
+          "path": "/register",
+          "scenario_kind": "negative",
+          "focus": "Ensure duplicate email is rejected",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "__UNIQUE_PASSWORD__",
+              "name": "__UNIQUE_NAME__"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'userId' not in data"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "register_missing_email",
+          "method": "POST",
+          "path": "/register",
+          "scenario_kind": "negative",
+          "focus": "Validate required email field",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "password": "__UNIQUE_PASSWORD__",
+              "name": "__UNIQUE_NAME__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "register_invalid_email_format",
+          "method": "POST",
+          "path": "/register",
+          "scenario_kind": "negative",
+          "focus": "Reject malformed email addresses",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "not-an-email",
+              "password": "__UNIQUE_PASSWORD__",
+              "name": "__UNIQUE_NAME__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "login_happy_path",
+          "method": "POST",
+          "path": "/login",
+          "scenario_kind": "positive",
+          "focus": "Authenticate with correct credentials",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "__UNIQUE_PASSWORD__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert data.get('message') == 'Login successful'",
+            "assert 'token' in data and isinstance(data['token'], str) and data['token']"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "login_wrong_password",
+          "method": "POST",
+          "path": "/login",
+          "scenario_kind": "negative",
+          "focus": "Reject authentication with incorrect password",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "WrongPassword123"
+            }
+          },
+          "expected_status": [
+            401
+          ],
+          "assertions": [
+            "assert response.status_code == 401",
+            "assert data.get('message') == 'Invalid email or password'",
+            "assert 'token' not in data"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "login_missing_password",
+          "method": "POST",
+          "path": "/login",
+          "scenario_kind": "negative",
+          "focus": "Validate required password field",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "if response.status_code != 422:",
+            "if response.status_code == 422:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "protected_endpoint_with_valid_token",
+          "method": "POST",
+          "path": "/login",
+          "scenario_kind": "positive",
+          "focus": "Access a protected resource using a valid JWT",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Authorization": "Bearer __BEARER_TOKEN__",
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "__UNIQUE_PASSWORD__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "protected_endpoint_without_token",
+          "method": "POST",
+          "path": "/login",
+          "scenario_kind": "negative",
+          "focus": "Ensure unauthenticated requests are rejected",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            401
+          ],
+          "assertions": [
+            "assert response.status_code == 401",
+            "assert 'message' in data"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Login-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

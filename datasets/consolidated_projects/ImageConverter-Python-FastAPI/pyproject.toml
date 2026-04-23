@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "imageconverter-python-fastapi"
+version = "0.1.0"
+description = "Consolidated project for ImageConverter"
+authors = []
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.10,<4.0"
+fastapi = "*"
+pillow = "*"
+pydantic = "*"
+python-multipart = "*"
+starlette = "*"
+uvicorn = "*"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"

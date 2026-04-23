@@ -1,0 +1,149 @@
+{
+  "project_task": "The server, named CompilationNow, is designed to compile single-file code snippets written in either TypeScript or C++ and return the results of the compilation process. It exposes a single API endpoint at the path /compile, which is accessed via a POST request. This endpoint requires a JSON request body containing two parameters: fileName, which is a string representing the name of the file (e.g., \"main.ts\"), and fileContent, which is a string containing the actual code to be compiled (e.g., \"let x = 2 * 15;\"). The server processes the provided code and returns a JSON response. The response includes a boolean field named hasError, indicating whether there was a compilation error, and a compilerError field, which is either a string detailing the error message if compilation failed or null if there were no errors. For example, if there is an error in a TypeScript file, the compilerError might contain a message like \"background.ts:1:9 - error TS2304: Cannot find name 'y'.\"",
+  "project_name": "Компиляция кода TypeScript и C++",
+  "project_goal": "Создать сервис CompilationNow, позволяющий разработчикам быстро получать результаты компиляции однокомандных TypeScript и C++ фрагментов через единый API‑endpoint, чтобы уменьшить трудозатраты на локальную сборку, ускорить диагностику ошибок и повысить эффективность процесса разработки.",
+  "project_description": "Сервер CompilationNow предназначен для компиляции однострочных фрагментов кода на TypeScript или C++. Он предоставляет единственный API‑endpoint /compile (POST), принимающий JSON‑запрос с параметрами fileName и fileContent, и возвращает JSON‑ответ с полями hasError (логический) и compilerError (строка или null), отражающими результат процесса компиляции.",
+  "functional_requirements": [
+    "При получении HTTP POST‑запроса к единственному API‑endpoint /compile сервер проверяет заголовок Content‑Type; если значение отличается от application/json, сервер отвечает статусом 415 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Unsupported Media Type\"}, устанавливая заголовок ответа Content‑Type: application/json.",
+    "Для любого ответа сервера (успешного или ошибочного) устанавливается заголовок Content‑Type со значением application/json.",
+    "После подтверждения корректного заголовка сервер пытается распарсить тело запроса как JSON; в случае синтаксической ошибки парсинга сервер отвечает статусом 400 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Invalid JSON payload\"}, устанавливая заголовок Content‑Type: application/json.",
+    "Если JSON‑тело успешно распарсено, сервер проверяет наличие обязательного поля fileName (строка); при его отсутствии сервер отвечает статусом 400 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Missing required field: fileName\"}, устанавливая заголовок Content‑Type: application/json.",
+    "Сервер проверяет наличие обязательного поля fileContent (строка); при его отсутствии сервер отвечает статусом 400 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Missing required field: fileContent\"}, устанавливая заголовок Content‑Type: application/json.",
+    "Сервер проверяет расширение значения fileName; поддерживаются только .ts (TypeScript) и .cpp (C++); при обнаружении другого расширения сервер отвечает статусом 400 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Unsupported file type\"}, устанавливая заголовок Content‑Type: application/json.",
+    "Сервер санитизирует значение fileName, отклоняя любые символы директории (например, '/', '\\\\', '..'); если обнаружены недопустимые символы, сервер отвечает статусом 400 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Invalid file name\"}, устанавливая заголовок Content‑Type: application/json.",
+    "После успешной валидации сервер сохраняет полученный fileContent во временный файл в безопасной директории, используя санитизированное значение fileName.",
+    "Для файлов с расширением .ts сервер инициирует компиляцию с помощью компилятора TypeScript (tsc) в режиме без генерации выходных файлов; для файлов с расширением .cpp сервер инициирует компиляцию с помощью компилятора C++ (g++) в режиме проверки синтаксиса (ключ -fsyntax-only).",
+    "После завершения компиляции сервер формирует ответ со статусом 200 и заголовком Content‑Type: application/json: если компиляция завершилась успешно, возвращается {\"hasError\": false, \"compilerError\": null}; если компилятор вернул ошибки, их текст захватывается и возвращается {\"hasError\": true, \"compilerError\": \"<текст ошибки>\"}.",
+    "После формирования ответа сервер удаляет временный файл, созданный для компиляции, независимо от результата операции.",
+    "В случае возникновения непредвиденной внутренней ошибки (например, сбой доступа к файловой системе или невозможность запустить компилятор) сервер отвечает статусом 500 и JSON‑объектом {\"hasError\": true, \"compilerError\": \"Internal server error\"}, устанавливая заголовок Content‑Type: application/json."
+  ],
+  "non_functional_requirements": [
+    "Все пользовательские сообщения, включая описания ошибок, должны быть сформированы на русском языке.",
+    "При любой внутренней ошибке сервер обязан вернуть корректный JSON‑ответ с полем \"hasError\": true и не прекращать работу; после ошибки сервис должен оставаться доступным для последующей обработки запросов.",
+    "Идентичные запросы должны приводить к одинаковому результату компиляции и одинаковому JSON‑ответу; это достигается использованием компиляторов в режимах без генерации артефактов (tsc --noEmit, g++ -fsyntax-only).",
+    "Временные файлы должны создаваться в защищённом каталоге с ограниченными правами доступа; после формирования ответа все временные файлы и связанные дескрипторы обязаны быть удалены независимо от результата.",
+    "Сервис должен работать в среде Linux с установленными компиляторами TypeScript (tsc) и GNU C++ (g++) и доступными в PATH.",
+    "Система должна поддерживать одновременную обработку нескольких запросов, изолируя временные файлы каждого запроса, чтобы их содержание не могло влиять друг на друга.",
+    "Сервер обязан вести журнал всех входящих запросов и результатов их обработки (успех/ошибка) с указанием временной метки, для целей аудита и отладки."
+  ],
+  "project_use_cases": [
+    {
+      "name": "Отправка кода на компиляцию",
+      "functional_requirements": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "explanation": "Внешняя система формирует HTTP‑запрос методом POST к endpoint /compile, указывая заголовок Content‑Type: application/json и помещая в тело JSON‑объект с полями fileName и fileContent, где fileName содержит имя файла с расширением .ts или .cpp, а fileContent – исходный код. После отправки запроса система отображает индикатор ожидания, показывающий пользователю, что происходит компиляция. Сервер получает запрос, проверяет заголовок и, обнаружив корректный тип, отвечает тем же заголовком Content‑Type: application/json. Затем он успешно разбирает JSON‑payload, убеждается в наличии обязательных полей, проверяет, что расширение файла поддерживается, и подтверждает, что имя файла не содержит запрещённых символов. После этих проверок сервер сохраняет переданный код во временный файл, инициирует компиляцию соответствующим компилятором (tsc для .ts или g++ ‑fsyntax-only для .cpp) и ждёт завершения процесса. По окончании компиляции сервер формирует ответ со статусом 200, заголовком Content‑Type: application/json и телом {\"hasError\": false, \"compilerError\": null}. Клиент получает ответ, индикатор ожидания исчезает, и в пользовательском интерфейсе отображается сообщение об успешном завершении компиляции без ошибок.",
+      "user_stories": [
+        {
+          "name": "Отправка запроса с неверным типом Content‑Type",
+          "explanation": "Внешняя система формирует HTTP‑POST к /compile, указывает заголовок Content‑Type: text/plain и тело JSON с полями fileName и fileContent; сервер проверяет заголовок, обнаруживает несоответствие, сразу отвечает статусом 415, заголовок ответа Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Unsupported Media Type\\\"}; индикатор ожидания не отображается."
+        },
+        {
+          "name": "Отправка запроса с некорректным JSON‑payload",
+          "explanation": "Внешняя система отправляет POST /compile с заголовком Content‑Type: application/json, но тело содержит непарсируемый JSON (например, незакрытую фигурную скобку); сервер пытается распарсить, получает ошибку, отвечает статусом 400, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Invalid JSON payload\\\"}; пользователь видит сообщение об ошибке без индикатора компиляции."
+        },
+        {
+          "name": "Отправка запроса без поля fileName",
+          "explanation": "Внешняя система посылает POST /compile с корректным заголовком Content‑Type: application/json и JSON‑теле, где отсутствует поле fileName, но присутствует fileContent; сервер после успешного парсинга проверяет обязательные поля, фиксирует отсутствие fileName, отвечает статусом 400, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Missing required field: fileName\\\"}; клиент получает ответ и отображает соответствующее сообщение."
+        },
+        {
+          "name": "Отправка запроса без поля fileContent",
+          "explanation": "Внешняя система отправляет запрос с заголовком Content‑Type: application/json и JSON, содержащий только поле fileName; сервер после парсинга определяет отсутствие fileContent, отвечает статусом 400, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Missing required field: fileContent\\\"}; клиент получает и отображает ошибку."
+        },
+        {
+          "name": "Отправка запроса с неподдерживаемым типом файла",
+          "explanation": "Внешняя система формирует POST /compile с заголовком application/json и JSON, где fileName имеет расширение .java, а fileContent содержит код; сервер после валидации расширения определяет, что тип не поддерживается, отвечает статусом 400, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Unsupported file type\\\"}; клиент видит сообщение о неподдерживаемом типе."
+        },
+        {
+          "name": "Отправка запроса с недопустимыми символами в имени файла",
+          "explanation": "Внешняя система посылает запрос с fileName, содержащим символы пути, например \\\"../secret.cpp\\\", и корректным fileContent; сервер санитизирует имя, обнаруживает запрещённые символы, отвечает статусом 400, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Invalid file name\\\"}; клиент получает и отображает ошибку."
+        },
+        {
+          "name": "Успешная компиляция TypeScript без ошибок",
+          "explanation": "Внешняя система отправляет POST /compile с заголовком application/json и JSON, где fileName=\\\"example.ts\\\", fileContent содержит корректный TypeScript код; сервер отображает индикатор ожидания, сохраняет код во временный файл, запускает tsc в режиме проверки, процесс завершается без ошибок, сервер удаляет временный файл и отвечает статусом 200, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": false, \\\"compilerError\\\": null}; индикатор исчезает и клиент показывает сообщение об успешной компиляции."
+        },
+        {
+          "name": "Успешная компиляция C++ без ошибок",
+          "explanation": "Внешняя система посылает запрос с fileName=\\\"sample.cpp\\\" и валидным C++ кодом; сервер показывает индикатор, сохраняет файл, запускает g++ -fsyntax-only, процесс завершается без ошибок, сервер удаляет файл и отвечает статусом 200, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": false, \\\"compilerError\\\": null}; индикатор исчезает и пользователь видит подтверждение успешной компиляции."
+        },
+        {
+          "name": "Компиляция с ошибками в коде",
+          "explanation": "Внешняя система отправляет запрос с fileName=\\\"bad.ts\\\" и кодом, содержащим синтаксическую ошибку; сервер показывает индикатор, сохраняет файл, запускает соответствующий компилятор, компилятор возвращает сообщение об ошибке, сервер захватывает текст, удаляет временный файл и отвечает статусом 200, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"<текст ошибки>\\\"}; индикатор исчезает и клиент отображает полученный текст ошибки."
+        },
+        {
+          "name": "Внутренняя ошибка сервера",
+          "explanation": "При обработке корректного запроса сервер сталкивается с неожиданной ошибкой, например, невозможностью записать временный файл, после чего сразу отвечает статусом 500, заголовок Content‑Type: application/json и тело {\\\"hasError\\\": true, \\\"compilerError\\\": \\\"Internal server error\\\"}; индикатор ожидания исчезает и клиент выводит сообщение о внутренней ошибке."
+        }
+      ],
+      "system_stories": [
+        {
+          "name": "Создание контекста входящего HTTP‑запроса",
+          "explanation": "При получении POST‑запроса к endpoint /compile сервер формирует системный объект RequestContext, в котором фиксируются метод, путь, заголовки и тело запроса. Этот объект существует в течение всего цикла обработки и используется последующими системными историями."
+        },
+        {
+          "name": "Валидация заголовка Content‑Type",
+          "explanation": "Система проверяет поле Content‑Type в RequestContext. При несовпадении со значением \"application/json\" создаётся объект ValidationResult с признаком ошибки и текстом \"Unsupported Media Type\", после чего формируется ResponsePayload с кодом 415 и процесс обработки завершается."
+        },
+        {
+          "name": "Парсинг тела запроса как JSON",
+          "explanation": "Если заголовок прошёл проверку, система пытается десериализовать тело RequestContext в объект ParsedPayload. При синтаксической ошибке в JSON создаётся ValidationResult с ошибкой \"Invalid JSON payload\" и генерируется ResponsePayload с кодом 400."
+        },
+        {
+          "name": "Проверка наличия обязательного поля fileName",
+          "explanation": "После успешного парсинга система проверяет, присутствует ли в ParsedPayload поле fileName. При его отсутствии формируется ValidationResult с ошибкой \"Missing required field: fileName\" и соответствующий ResponsePayload (400)."
+        },
+        {
+          "name": "Проверка наличия обязательного поля fileContent",
+          "explanation": "Аналогично проверяется наличие поля fileContent. При отсутствии создаётся ValidationResult с ошибкой \"Missing required field: fileContent\" и формируется ответ 400."
+        },
+        {
+          "name": "Валидация расширения файла",
+          "explanation": "Система извлекает расширение из значения fileName и сравнивает его с поддерживаемыми \".ts\" и \".cpp\". При несовпадении создаётся ValidationResult с ошибкой \"Unsupported file type\" и ответ 400."
+        },
+        {
+          "name": "Санитизация имени файла",
+          "explanation": "Система проверяет значение fileName на наличие запрещённых символов пути (\"/\", \"\\\\\", \"..\" и т.п.). При обнаружении недопустимых символов формируется ValidationResult с ошибкой \"Invalid file name\" и ответ 400."
+        },
+        {
+          "name": "Создание записи о временном файле",
+          "explanation": "После успешной валидации система генерирует уникальное имя во временной директории, создаёт объект TempFileRecord, сохраняет в нём путь, оригинальное (санитизированное) имя и содержимое fileContent. Файл физически записывается на диск."
+        },
+        {
+          "name": "Инициация задачи компиляции",
+          "explanation": "На основе TempFileRecord система формирует объект CompilationTask, в котором фиксируются тип языка (TypeScript или C++), путь к временному файлу, выбранный компилятор (tsc или g++) и параметры запуска. Задача переходит в состояние \"Running\"."
+        },
+        {
+          "name": "Запуск процесса компилятора и сбор вывода",
+          "explanation": "Система стартует внешний процесс CompilerProcess согласно параметрам CompilationTask, ждёт его завершения и сохраняет в объекте CompilationResult код возврата и текст stderr (сообщения об ошибках)."
+        },
+        {
+          "name": "Формирование ответа на основе результата компиляции",
+          "explanation": "После завершения CompilerProcess система анализирует CompilationResult. Если код возврата 0, создаётся ResponsePayload с полями {\"hasError\": false, \"compilerError\": null} и статусом 200; иначе – ResponsePayload с {\"hasError\": true, \"compilerError\": \"<текст ошибки>\"} и тем же статусом 200."
+        },
+        {
+          "name": "Удаление временного файла",
+          "explanation": "Независимо от результата, система инициирует процесс очистки, используя TempFileRecord, удаляя физический файл и помечая запись как \"Deleted\". Это гарантирует отсутствие накопления временных ресурсов."
+        },
+        {
+          "name": "Обработка непредвиденных внутренних ошибок",
+          "explanation": "Если в любой момент обработки (например, запись файла, запуск компилятора) возникает исключение, система создает объект ErrorRecord с типом \"InternalServerError\" и сообщением \"Internal server error\", формирует ResponsePayload с кодом 500 и полями {\"hasError\": true, \"compilerError\": \"Internal server error\"}, а затем переходит к очистке ресурсов."
+        },
+        {
+          "name": "Логирование жизненного цикла запроса",
+          "explanation": "Для каждого RequestContext система создает запись в журнале (LogEntry), в котором фиксируются этапы: прием запроса, результаты каждой валидации, создание TempFileRecord, статус CompilationTask, результат компиляции и окончательный код ответа. Запись сохраняется для аудита и диагностики."
+        }
+      ]
+    }
+  ]
+}

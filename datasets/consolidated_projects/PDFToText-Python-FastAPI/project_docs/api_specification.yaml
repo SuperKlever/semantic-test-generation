@@ -1,0 +1,41 @@
+openapi: 3.0.3
+info:
+  title: PDF to Text Converter API
+  description: A simple API to convert PDF files to Text format.
+  version: 1.0.0
+paths:
+  /convert:
+    post:
+      summary: Convert a PDF file to Text
+      description: Upload a PDF file to convert it into Text format.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The PDF file to be converted.
+      responses:
+        '200':
+          description: Successfully converted PDF to text
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: The converted text content.
+        '400':
+          description: Bad Request - Invalid input or missing file
+        '500':
+          description: Internal Server Error - Conversion failed
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message

@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info:
+  title: PDF Concatenation Service
+  description: A service that concatenates multiple PDF files into a single PDF.
+  version: 1.0.0
+paths:
+  /concatenate:
+    post:
+      summary: Concatenate multiple PDF files
+      description: Accepts multiple PDF files and returns a single concatenated PDF.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: An array of PDF files to concatenate.
+              required:
+                - files
+      responses:
+        '200':
+          description: Successfully concatenated the PDF files.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Bad Request - Invalid input or missing files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Invalid input or missing files."
+        '500':
+          description: Internal Server Error - An error occurred while processing the files.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "An error occurred while processing the files."

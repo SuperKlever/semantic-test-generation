@@ -1,0 +1,257 @@
+﻿{
+  "task_id": "Compiler-Python-FastAPI",
+  "project_name": "CompilationNow",
+  "generated_at": "2026-04-22T10:18:07.895874+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Compiler-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Compiler-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Compiler-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – CompilationNow `/compile` endpoint**  \n*FastAPI – POST /compile*  \n\n| # | Test ID | Short name | Method & Path | Request (JSON) | Expected HTTP status | Semantic assertions |\n|---|---------|------------|---------------|----------------|----------------------|----------------------|\n| 1 | **T01** | C++ ✅ successful compile | POST /compile | ```json { \"fileName\": \"test_cpp_success_{{uuid}}.cpp\", \"fileContent\": \"#include <iostream>\\nint main(){ return 0; }\" }``` | 200 | `hasError == false`  <br> `compilerError is null` |\n| 2 | **T02** | TypeScript ❌ error detection | POST /compile | ```json { \"fileName\": \"test_ts_error_{{uuid}}.ts\", \"fileContent\": \"let x = y * 2;\" }``` | 200 | `hasError == true`  <br> `compilerError` contains substring `\"Cannot find name 'y'\"` (or language‑specific error code) |\n| 3 | **T03** | Empty source file | POST /compile | ```json { \"fileName\": \"empty_{{uuid}}.ts\", \"fileContent\": \"\" }``` | 200 | `hasError == true`  <br> `compilerError` is non‑null and mentions “no input” or “empty file” (implementation‑dependent) |\n| 4 | **T04** | Unsupported extension | POST /compile | ```json { \"fileName\": \"unsupported_{{uuid}}.txt\", \"fileContent\": \"print('hello')\" }``` | 200 | `hasError == true`  <br> `compilerError` mentions “unsupported file type” or similar |\n| 5 | **T05** | Near‑limit payload (≈10 KB) | POST /compile | ```json { \"fileName\": \"large_{{uuid}}.cpp\", \"fileContent\": \"{{repeat('int a=0;\\\\n', 500)}}\" }``` *(≈10 KB)* | 200 | `hasError == false`  <br> `compilerError is null` |\n| 6 | **T06** | Missing *fileName* (validation) | POST /compile | ```json { \"fileContent\": \"let a = 1;\" }``` | 422 (Unprocessable Entity) | Response body contains a validation error indicating the required property `fileName` is missing |\n| 7 | **T07** | Missing *fileContent* (validation) | POST /compile | ```json { \"fileName\": \"missing_content_{{uuid}}.ts\" }``` | 422 | Validation error mentions missing required property `fileContent` |\n| 8 | **T08** | Idempotent repeat request | POST /compile (twice) | ```json { \"fileName\": \"idempotent_{{uuid}}.ts\", \"fileContent\": \"let a: number = 5;\" }``` | 200 (both calls) | The two responses are **deeply equal** (`hasError` and `compilerError` identical) |\n| 9 | **T09** | Graceful handling of malicious code | POST /compile | ```json { \"fileName\": \"malicious_{{uuid}}.cpp\", \"fileContent\": \"#include <cstdlib>\\nint main(){ system(\\\"rm -rf /\\\"); return 0; }\" }``` | 200 | `hasError == true`  <br> `compilerError` reports a compilation error (e.g., “call to ‘system’ is unsafe”) **or** a generic error – but the server must **not crash** (process stays alive, no 5xx) |\n|10| **T10** | Parallel distinct compilations (concurrency) | POST /compile (2 concurrent requests) | • Request A: `{ \"fileName\": \"conc_a_{{uuid}}.ts\", \"fileContent\": \"let x = 1;\" }`<br>• Request B: `{ \"fileName\": \"conc_b_{{uuid}}.cpp\", \"fileContent\": \"int main(){return 0;}\" }` | 200 (both) | Each response reflects its own language: A → `hasError == false`, B → `hasError == false`; no cross‑contamination of `compilerError` fields. |\n\n### Notes & Implementation Tips\n* **`{{uuid}}` placeholder** – generate a fresh UUID (or timestamp‑based suffix) per test run to avoid name collisions in any persisted storage the service might use.\n* **`{{repeat('int a=0;\\\\n', 500)}}`** – utility to produce a ~10 KB string; adjust count to stay under any documented size limit.\n* For tests expecting **422**, FastAPI’s automatic Pydantic validation will produce a response body with a `detail` array; assert that the array contains an entry with `loc: [\"body\", \"fileName\"]` (or `fileContent`) and `msg: \"field required\"`.\n* **Idempotency (T08)** – store the first response, repeat the request, then perform a deep equality check (including JSON ordering if the client library normalises it).\n* **Concurrency (T10)** – can be exercised with an async test client (e.g., `httpx.AsyncClient`) launching both `await client.post(...)` calls without awaiting the first one.\n* All tests should assert **content‑type** `application/json` in both request and response headers.\n* No authentication or session state is required; the API is stateless, so stateful flows are unnecessary.  \n\n---  \n*End of test plan.*",
+    "critique_text": "**QA Review – CompilationNow `/compile` Test Plan**  \n*Prepared 2026‑04‑22*  \n\n---\n\n## 1) Strengths\n| Observation | Why it matters |\n|-------------|----------------|\n| **Clear, deterministic test data** – use of `{{uuid}}` (or timestamp) guarantees isolation between runs. | Prevents cross‑test contamination when the service stores files on disk or in a DB. |\n| **Positive‑path coverage for both languages** – T01 (C++) and T02 (TS) verify successful compilation and proper error reporting. | Confirms the core functional requirement of the endpoint. |\n| **Validation of required fields** – T06 & T07 explicitly test FastAPI/Pydantic 422 responses. | Guarantees that the API surface enforces its contract. |\n| **Idempotency & concurrency basics** – T08 (repeat request) and T10 (two parallel requests) check that the service is stateless and thread‑safe. | Early detection of hidden state or race conditions. |\n| **Security‑aware “malicious code” test** – T09 forces the compiler to see a dangerous call. | Shows awareness that the service must not crash or execute arbitrary code. |\n| **Payload‑size sanity check** – T05 pushes a ~10 KB file through the pipeline. | Verifies that the service can handle realistic, non‑trivial snippets. |\n| **Good documentation of expectations** – each row lists HTTP status, content‑type, and precise semantic assertions. | Makes automated test implementation straightforward. |\n\nOverall the plan hits the *happy path* and a few *negative* cases, but several critical risk areas are missing or under‑specified.\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap | Affected Test IDs (or missing) | Why it is high risk |\n|-----|-------------------------------|----------------------|\n| **Malformed JSON / invalid request body** – e.g., missing closing brace, non‑JSON payload. | **Missing** (no test). | FastAPI will raise a 400 Bad Request. If not handled gracefully the server could return a 500 or leak stack traces. |\n| **Unsupported HTTP method** – sending GET/PUT/DELETE to `/compile`. | **Missing**. | Should return 405 Method Not Allowed. An accidental method acceptance could expose internal logic. |\n| **Missing or wrong `Content‑Type` header** – request without `application/json` or with `text/plain`. | **Missing**. | FastAPI will reject with 415 Unsupported Media Type; the API contract must be enforced. |\n| **Payload exceeding documented limits** – e.g., 1 MB file (or whatever the service caps). | **Missing** (only near‑limit positive test T05). | Could cause OOM, long compile times, or denial‑of‑service. |\n| **Empty request body** – `{}` or completely absent body. | **Missing** (similar to T06/T07 but not the same). | Must return 422 with clear field‑required messages; otherwise the server may raise an uncaught exception. |\n| **File name without extension or with ambiguous extension** – `\"script\"` or `\"file.cxx\"` (unsupported). | **Missing**. | The compiler selection logic may default incorrectly, leading to silent mis‑compilation. |\n| **Path‑traversal / directory‑escape in `fileName`** – `\"../secret.cpp\"` or absolute paths. | **Missing**. | If the service writes files to disk, this could overwrite arbitrary files. |\n| **Explicit `null` for `fileContent`** – `{ \"fileName\": \"a.ts\", \"fileContent\": null }`. | **Missing**. | Pydantic may coerce to `None` and cause a 500 if not guarded. |\n| **Resource‑exhaustion attacks** – infinite loops or extremely large recursion (e.g., `while(true){}`) that compile but would hang the compiler. | **Missing** (T09 only checks a system call). | Must verify that the service enforces CPU‑time or memory limits; otherwise a single request can stall the whole service. |\n| **Response schema validation** – extra fields, wrong data types (e.g., `hasError: \"false\"`). | **Missing**. | Clients rely on strict typing; malformed responses break downstream tooling. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap | Affected Test IDs (or missing) | Why it matters |\n|-----|-------------------------------|-----------------|\n| **Unicode / non‑ASCII characters** in `fileName` or `fileContent`. | **Missing**. | May break file‑system handling or compiler diagnostics encoding. |\n| **Very long file names** (e.g., >255 characters). | **Missing**. | Could exceed OS limits, causing 500 errors. |\n| **Compilation warnings** – code that compiles but emits warnings (e.g., unused variable). | **Missing**. | The API only reports `hasError`; the spec does not clarify handling of warnings. |\n| **Multiple concurrent compilations (>2)** – stress test with 10‑20 parallel requests. | **T10** only covers 2. | Real‑world load may expose race conditions or thread‑pool exhaustion. |\n| **Rate‑limiting / throttling** – rapid fire of requests from same client. | **Missing**. | Prevents abuse and protects backend resources. |\n| **Duplicate `fileName` across different requests** – same name but different content. | **Missing** (T08 repeats same request, but not different content). | If the service caches files by name, a later request could pick up stale data. |\n| **Incorrect MIME type in response** – e.g., `text/html` instead of `application/json`. | **Missing** (only “assert content‑type” is mentioned in notes). | Clients may mis‑parse the payload. |\n| **Partial JSON payload** – only one of the two required fields present, but with a null value for the other. | **Missing** (similar to T06/T07 but not null case). | Checks that validation treats `null` as missing. |\n| **Compilation of C++ with modern standards** – code requiring C++17/20 features. | **Missing**. | Ensures the compiler version is up‑to‑date and flags unsupported features. |\n| **Compilation of TypeScript with strict mode** – code that fails only under `--strict`. | **Missing**. | Verifies that the service uses the expected compiler flags. |\n\n---\n\n## 4) Actionable Fixes  \n\nBelow are concrete test additions/modifications, each with a suggested **Test ID** that fits the existing numbering scheme.\n\n| New / Modified Test ID | Title | Description / Steps | Expected Result |\n|------------------------|-------|----------------------|-----------------|\n| **T11** | **Malformed JSON** | Send `POST /compile` with body `\"{ \\\"fileName\\\": \\\"a.ts\\\", \\\"fileContent\\\": \\\"let x = 1;\\\" \"` (missing closing brace). | **400 Bad Request**; response body contains a JSON parse error message; `Content‑Type: application/json`. |\n| **T12** | **Unsupported HTTP Method** | `GET /compile` (no body). | **405 Method Not Allowed**; `Allow: POST`. |\n| **T13** | **Missing/Incorrect Content‑Type** | `POST /compile` with header `Content-Type: text/plain` and a valid JSON payload. | **415 Unsupported Media Type**; error detail indicating required `application/json`. |\n| **T14** | **Payload Over Limit** | Generate a ~1 MB `fileContent` (e.g., repeat `\"int a=0;\\n\"` 50 000 times). | **413 Payload Too Large** *or* a graceful 422 with a validation message that size exceeds limit. No 5xx. |\n| **T15** | **Empty Request Body** | `POST /compile` with empty body (`\"\"`). | **400 Bad Request** (FastAPI JSON decode error) or **422** if body is parsed as `{}`; must contain validation errors for both required fields. |\n| **T16** | **FileName Without Extension** | `{ \"fileName\": \"nosuffix\", \"fileContent\": \"int main(){return 0;}\" }`. | **200** with `hasError == true` and `compilerError` mentioning “unsupported file type” (or a 422 if validation rejects). |\n| **T17** | **Path‑Traversal FileName** | `{ \"fileName\": \"../evil.cpp\", \"fileContent\": \"int main(){return 0;}\" }`. | **200** with `hasError == true` *or* **422**; **must not** write outside the sandbox. Server stays alive. |\n| **T18** | **Explicit Null fileContent** | `{ \"fileName\": \"null.ts\", \"fileContent\": null }`. | **422** with field‑required or type‑error message; no 500. |\n| **T19** | **Resource‑Exhaustion (Infinite Loop)** | `{ \"fileName\": \"loop.cpp\", \"fileContent\": \"int main(){while(true){};}\" }`. | **200** with `hasError == true` and a timeout/compilation‑error message; server process must not hang (enforce compile‑time limit). |\n| **T20** | **Response Schema Strictness** | After a successful compile, assert that the JSON response contains **only** `hasError` and `compilerError` (no extra fields). | **200** and response body matches exact schema; any extra field causes test failure. |\n| **T21** | **Unicode Characters** | `{ \"fileName\": \"привет.ts\", \"fileContent\": \"let π = 3.14;\" }`. | **200** with `hasError == false`; Unicode preserved in `compilerError` if any. |\n| **T22** | **Very Long FileName** | Generate a file name of 300 characters (e.g., `\"a\".repeat(300) + \".ts\"`). | **422** (field length validation) *or* **200** with proper handling; must not cause OS‑level error. |\n| **T23** | **Compilation Warning Handling** | `{ \"fileName\": \"warn.cpp\", \"fileContent\": \"int main(){int unused=0; return 0;}\" }`. | Verify whether `hasError` stays `false` and `compilerError` is `null`; optionally capture warnings in a separate field if spec evolves. |\n| **T24** | **High Concurrency Stress** | Launch **20** parallel `POST /compile` requests with mixed TS/C++ payloads using `httpx.AsyncClient.gather`. | All **200**; each response matches its own language; no cross‑contamination, no 5xx, and total response time stays within SLA. |\n| **T25** | **Rate‑Limiting** | Send 100 requests in <1 s from same IP. | After a defined threshold (e.g., 60/min) the API returns **429 Too Many Requests**; earlier requests succeed. |\n| **T26** | **Duplicate FileName, Different Content** | 1️⃣ Send `{ \"fileName\": \"dup.ts\", \"fileContent\": \"let a=1;\" }` → store response.<br>2️⃣ Send `{ \"fileName\": \"dup.ts\", \"fileContent\": \"let a=2;\" }` → store response. | Both **200**; each response reflects its own content (no caching by name). |\n| **T27** | **C++ Modern Standard Feature** | `{ \"fileName\": \"cpp20.cpp\", \"fileContent\": \"auto [x,y] = std::pair{1,2};\" }`. | **200** with `hasError == false` if compiler supports C++20; otherwise `hasError == true` with appropriate error. |\n| **T28** | **TypeScript Strict Mode Failure** | `{ \"fileName\": \"strict.ts\", \"fileContent\": \"let a: number = 'string';\" }`. | **200** with `hasError == true` and error mentioning type mismatch (ensures `--strict` flag is used). |\n\n### Quick Modifications to Existing Tests\n| Existing Test | Suggested Change |\n|---------------|-------------------|\n| **T05 (Near‑limit payload)** | Add explicit assertion that request size ≤ server‑declared max (e.g., check `Content‑Length` header). |\n| **T09 (Malicious code)** | Split into two separate tests: <br>• **T09a** – verify compilation error for unsafe API (as currently). <br>• **T09b** – verify that the process does **not** spawn a child process or execute the system call (e.g., mock the compiler or inspect logs). |\n| **T10 (Concurrency 2)** | Extend to include a third request that intentionally fails (e.g., syntax error) to ensure mixed‑result handling under concurrency. |\n\n---\n\n### Implementation Tips\n* **Parameterisation** – use pytest’s `@pytest.mark.parametrize` for the new tests (e.g., payload sizes, file extensions) to keep the suite DRY.\n* **Fixture for UUID** – centralise a `uuid4()` fixture that returns a fresh suffix for each test function.\n* **Timeouts** – set a client‑side timeout (e.g., 5 s) for T19/T14/T24 to guarantee the test runner does not hang if the server misbehaves.\n* **Mocking / Sandboxing** – for T09b and T19, consider running the service in a Docker container with limited CPU/memory and checking the container’s exit status after the request.\n* **Schema validation** – use `jsonschema` or Pydantic’s `parse_obj_as` on the response to enforce the exact shape (no extra keys, correct types).\n* **Logging verification** – optionally capture server logs (via Docker `logs` command) to assert that no stack traces are emitted for 4xx cases.\n\n---\n\n## Summary\nThe current plan covers the basic happy‑path and a few negative scenarios, but it **lacks robust validation of request handling, security boundaries, and scalability**. By adding the high‑risk tests (T11‑T20) and the medium‑risk ones (T21‑T28), the test suite will:\n\n1. **Guarantee graceful failure** for malformed or abusive inputs.  \n2. **Confirm the API contract** (method, content‑type, schema) is strictly enforced.  \n3. **Validate sandboxing and resource limits** to protect the service from DoS or code‑execution attacks.  \n4. **Demonstrate resilience under realistic load** (concurrency, rate‑limiting, large payloads).  \n\nImplement the suggested tests and adjust the existing ones accordingly; the resulting coverage will be comprehensive enough to catch regressions before they reach production.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "cpp_success",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "positive",
+          "focus": "verify successful compilation of a minimal C++ program",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileName": "test_cpp_{{__UNIQUE_STRING__}}.cpp",
+              "fileContent": "#include <iostream>\nint main(){ return 0; }"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == \"application/json\"",
+            "assert data[\"hasError\"] is False",
+            "assert data[\"compilerError\"] is None"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "ts_error_detection",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "negative",
+          "focus": "detect TypeScript compilation error for undefined identifier",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileName": "test_ts_{{__UNIQUE_STRING__}}.ts",
+              "fileContent": "let x = y * 2;"
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == \"application/json\"",
+            "assert data[\"hasError\"] is True",
+            "assert \"Cannot find name 'y'\" in data[\"compilerError\"]"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "missing_filename_validation",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "negative",
+          "focus": "ensure FastAPI validation rejects request without fileName",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileContent": "let a = 1;"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert content_type == \"application/json\"",
+            "assert any(err.get(\"loc\") == [\"body\", \"fileName\"] and err.get(\"msg\") == \"field required\" for err in data.get(\"detail\", []))"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "unsupported_extension_error",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "negative",
+          "focus": "verify compilation fails for unsupported file extension",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileName": "script_{{__UNIQUE_STRING__}}.txt",
+              "fileContent": "print('hello')"
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == \"application/json\"",
+            "assert data[\"hasError\"] is True"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "large_payload_success",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "positive",
+          "focus": "confirm service handles near‑limit (~10 KB) source files",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileName": "large_{{__UNIQUE_STRING__}}.cpp",
+              "fileContent": "__LARGE_CPP_CONTENT__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == \"application/json\"",
+            "assert data[\"hasError\"] is False",
+            "assert data[\"compilerError\"] is None"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "malformed_json_bad_request",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "negative",
+          "focus": "ensure server returns 400 for invalid JSON payload",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "__MALFORMED_JSON__"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == \"application/json\"",
+            "assert \"detail\" in data"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "unsupported_method_405",
+          "method": "GET",
+          "path": "/compile",
+          "scenario_kind": "positive",
+          "focus": "verify GET is not allowed on the compile endpoint",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405",
+            "assert \"POST\" in response.headers.get(\"allow\", \"\")"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "idempotent_repeat_request",
+          "method": "POST",
+          "path": "/compile",
+          "scenario_kind": "positive",
+          "focus": "confirm two identical compile requests yield identical responses",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "fileName": "idempotent_{{__UNIQUE_STRING__}}.ts",
+              "fileContent": "let a: number = 5;"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == \"application/json\""
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Compiler-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

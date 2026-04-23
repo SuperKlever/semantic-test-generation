@@ -1,0 +1,31 @@
+{
+  "project_task": "The server is designed to handle user authentication and registration for a web application. It provides two main API endpoints: `/login` and `/register`. Both endpoints use the POST method.\n\nThe `/login` endpoint is used to authenticate users. It requires a JSON request body containing two parameters: `email` and `password`. The `email` parameter must be a string formatted as an email, and the `password` parameter must be a string formatted as a password. If the login is successful, the server responds with a 200 status code and a JSON object containing a `token` field, which is a string representing a JWT token, and a `message` field with the value \"Login successful\". If the login fails due to invalid credentials, the server responds with a 401 status code and a JSON object containing a `message` field with the value \"Invalid email or password\".\n\nThe `/register` endpoint is used to register new users. It requires a JSON request body with three parameters: `email`, `password`, and `name`. The `email` parameter must be a string formatted as an email, the `password` parameter must be a string formatted as a password, and the `name` parameter must be a string representing the user's name. Upon successful registration, the server responds with a 201 status code and a JSON object containing a `message` field with the value \"Registration successful\" and a `userId` field, which is a string representing the user's unique identifier. If the registration fails due to an email already being in use or invalid data, the server responds with a 400 status code and a JSON object containing a `message` field with the value \"Email already in use or invalid data\".",
+  "project_name": "Вход и регистрация пользователей",
+  "project_goal": "Обеспечить возможность безопасной аутентификации и регистрации пользователей веб‑приложения, позволяя им быстро получать доступ к системе и создавать аккаунты, тем самым улучшить удобство использования сервиса и укрепить защиту данных.",
+  "project_description": "Сервер предназначен для аутентификации и регистрации пользователей веб‑приложения. Предоставляет два API‑endpoint'а — `/login` и `/register`, оба работают по POST. `/login` принимает JSON с параметрами email и password, при успешной аутентификации возвращает JWT‑token и сообщение «Login successful», при ошибке — сообщение «Invalid email or password». `/register` принимает JSON с параметрами email, password и name, при успешной регистрации возвращает уникальный userId и сообщение «Registration successful», при ошибке — сообщение «Email already in use or invalid data».",
+  "functional_requirements": [
+    "При получении POST‑запроса к endpoint `/login` сервер проверяет, что тело запроса содержит JSON‑объект с обязательными полями `email` (строка, формат email) и `password` (строка, формат пароля).",
+    "Если в запросе `/login` отсутствует одно из обязательных полей или значение не соответствует указанному формату, сервер возвращает HTTP‑статус 400 и JSON‑объект `{ \"message\": \"Invalid request format\" }`.",
+    "Если тело запроса `/login` прошло валидацию, сервер проверяет указанные учётные данные в хранилище пользователей.",
+    "При совпадении учётных данных сервер генерирует JWT‑токен и возвращает HTTP‑статус 200 с JSON‑объектом `{ \"token\": \"<JWT>\", \"message\": \"Login successful\" }`.",
+    "Если учётные данные не совпадают, сервер возвращает HTTP‑статус 401 с JSON‑объектом `{ \"message\": \"Invalid email or password\" }`.",
+    "Если к endpoint `/login` поступает запрос с методом, отличным от POST, сервер возвращает HTTP‑статус 405 (Method Not Allowed) и JSON‑объект `{ \"message\": \"Method not allowed\" }`.",
+    "При получении POST‑запроса к endpoint `/register` сервер проверяет, что тело запроса содержит JSON‑объект с обязательными полями `email` (строка, формат email), `password` (строка, формат пароля) и `name` (строка, имя пользователя).",
+    "Если в запросе `/register` отсутствует одно из обязательных полей или значение не соответствует указанному формату, сервер возвращает HTTP‑статус 400 и JSON‑объект `{ \"message\": \"Email already in use or invalid data\" }`.",
+    "После успешной валидации сервер проверяет, используется ли указанный `email` уже в системе.",
+    "Если `email` уже существует, сервер возвращает HTTP‑статус 400 и JSON‑объект `{ \"message\": \"Email already in use or invalid data\" }`.",
+    "Если `email` уникален, сервер создаёт запись нового пользователя, генерирует уникальный `userId` (строка), сохраняет её в хранилище и возвращает HTTP‑статус 201 с JSON‑объектом `{ \"userId\": \"<уникальный_id>\", \"message\": \"Registration successful\" }`.",
+    "Если к endpoint `/register` поступает запрос с методом, отличным от POST, сервер возвращает HTTP‑статус 405 (Method Not Allowed) и JSON‑объект `{ \"message\": \"Method not allowed\" }`.",
+    "Все ответы сервера включают заголовок `Content-Type: application/json`."
+  ],
+  "non_functional_requirements": [
+    "Все сообщения, включая коды ошибок и их описания, должны быть сформированы на русском языке.",
+    "При получении некорректного или невалидного запроса сервер обязан вернуть соответствующий HTTP‑код (400, 401, 405) и сообщение на русском языке, не приводя к аварийному завершению процесса.",
+    "Любые внутренние исключения должны обрабатываться без падения сервера; клиент получает HTTP‑код 500 и сообщение «Внутренняя ошибка сервера» на русском языке.",
+    "В случае временной недоступности сервиса (например, из‑за исчерпания ресурсов) сервер обязан вернуть HTTP‑код 503 и сообщение «Сервис временно недоступен» на русском языке.",
+    "Операции сервера должны быть детерминированными: при одинаковых входных данных в рамках одного запуска сервис возвращает одинаковый результат.",
+    "Если в будущих версиях появятся потенциально длительные операции, сервер должен информировать клиент о прогрессе, используя стандартный механизм возврата статуса (например, поле «progress» в ответе) и сообщения на русском языке.",
+    "Система должна обеспечивать интерактивный отклик, позволяющий клиентским приложениям работать без заметных задержек.",
+    "Сервер должен вести журнал всех входящих запросов с указанием времени, IP‑адреса и результата, без записи конфиденциальных данных; журнал должен быть доступен для последующего анализа."
+  ]
+}

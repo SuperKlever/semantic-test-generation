@@ -1,0 +1,254 @@
+﻿{
+  "task_id": "Logger-Python-FastAPI",
+  "project_name": "LoggingAPI",
+  "generated_at": "2026-04-22T10:40:45.283465+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Logger-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Logger-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Logger-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – LoggingAPI**  \n*All tests assume the service is running fresh for each test run (e.g., logs.txt cleared before the suite).  Unique identifiers (UUID‑style strings or timestamps) are used in message payloads to avoid collisions.*\n\n| ID | Test Name | Method & Path | Request Data (incl. headers) | Expected HTTP Status | Semantic Assertions |\n|----|-----------|---------------|------------------------------|----------------------|----------------------|\n| **T01** | **Happy‑path log & retrieve** | `POST /log` | Header: `Content-Type: application/json`<br>Body: `{ \"message\": \"log‑{{uuid}}\" }` | 200 | • Response body empty (or as defined).<br>• After the POST, a `GET /logs` returns a plain‑text body containing the exact string `log‑{{uuid}}` on its own line.<br>• No extra lines are added. |\n| **T02** | **Empty string message** | `POST /log` | Header: `Content-Type: application/json`<br>Body: `{ \"message\": \"\" }` | 200 | • GET `/logs` contains an empty line (i.e., a line break with no characters) representing the empty message.<br>• The total number of lines equals the number of POSTs performed. |\n| **T03** | **Missing required field** | `POST /log` | Header: `Content-Type: application/json`<br>Body: `{}` | **422** (FastAPI validation) | • No new line is appended to `logs.txt`.<br>• GET `/logs` returns the same content as before the request. |\n| **T04** | **Invalid content‑type / non‑JSON payload** | `POST /log` | Header: `Content-Type: text/plain`<br>Body: `Just a plain string` | **415** (Unsupported Media Type) *or* **422** (FastAPI) | • Service does not create a log entry.<br>• GET `/logs` unchanged. |\n| **T05** | **Very long message (boundary test)** | `POST /log` | Header: `Content-Type: application/json`<br>Body: `{ \"message\": \"{{'A' * 10000}}\" }` | 200 | • GET `/logs` returns a line exactly 10 000 characters long (all “A”).<br>• No truncation or line‑wrap occurs; the line count increases by one. |\n| **T06** | **Message containing newline characters** | `POST /log` | Header: `Content-Type: application/json`<br>Body: `{ \"message\": \"first line\\nsecond line\" }` | 200 | • GET `/logs` returns a **single** line where the internal newline is either escaped (`\\n`) or replaced (e.g., with a space).<br>• The log file still has one line per POST, preserving file‑line integrity. |\n| **T07** | **Idempotency – duplicate payload** | `POST /log` (twice) | Header: `Content-Type: application/json`<br>Body: `{ \"message\": \"duplicate‑{{uuid}}\" }` | 200 for each request | • After two identical POSTs, GET `/logs` contains **two** separate lines, both equal to `duplicate‑{{uuid}}`.<br>• Confirms the endpoint is not unintentionally deduplicating. |\n| **T08** | **Order preservation across multiple logs** | Sequence: `POST /log` ×3 → `GET /logs` | 1️⃣ POST body `{ \"message\": \"msg‑1‑{{ts}}\" }`<br>2️⃣ POST body `{ \"message\": \"msg‑2‑{{ts}}\" }`<br>3️⃣ POST body `{ \"message\": \"msg‑3‑{{ts}}\" }` | 200 for each POST, 200 for GET | • GET `/logs` returns three lines **in the exact order** of the POSTs (msg‑1, msg‑2, msg‑3).<br>• No interleaved or missing entries. |\n| **T09** | **Concurrent logging (race‑condition guard)** | Parallel `POST /log` (2 threads) | Header: `Content-Type: application/json`<br>Body thread‑A: `{ \"message\": \"concurrent‑A‑{{uuid}}\" }`<br>Body thread‑B: `{ \"message\": \"concurrent‑B‑{{uuid}}\" }` | 200 for both | • After both complete, GET `/logs` contains both messages (order may vary, which is acceptable).<br>• File contains exactly two new lines; no corruption or merged lines. |\n| **T10** | **GET without any prior logs** | `GET /logs` | No headers/body required | 200 | • Body is an empty string (zero‑length) – not `\"null\"` or `\"[]\"`.<br>• Confirms the endpoint returns plain‑text even when the log is empty. |\n\n### Notes for Implementation\n* **Unique identifiers** – use `uuid4()` or a high‑resolution timestamp (`%Y%m%d%H%M%S%f`) inserted into the message payload (`{{uuid}}` / `{{ts}}`).  \n* **State reset** – before the suite (or before each isolated test) truncate `logs.txt` to guarantee deterministic results.  \n* **Assertions** – beyond status codes, verify the exact textual content of the response body and the persisted file (if accessible).  \n* **Error handling** – FastAPI’s default validation returns `422 Unprocessable Entity`; tests accept that as the correct error for malformed JSON or missing fields.  \n* **Concurrency** – use a lightweight threading or async client to fire the two POSTs simultaneously; after both finish, a single GET validates the result.  \n\nThese eight (plus two optional) high‑value tests exercise the core semantics of the LoggingAPI: correct acceptance of valid data, robust rejection of invalid data, preservation of log order, handling of edge‑case payloads, and safe behavior under concurrent usage.",
+    "critique_text": "**QA Review – LoggingAPI Test Plan**\n\n---\n\n## 1) Strengths\n| Observation | Why it’s good |\n|-------------|---------------|\n| **Clear semantic focus** – each test checks *what* ends up in `logs.txt`, not just HTTP status. | Guarantees the core business rule (one‑line‑per‑log) is verified. |\n| **State isolation** – “logs.txt cleared before the suite” and use of UUID/timestamp payloads. | Prevents cross‑test contamination and makes results reproducible. |\n| **Happy‑path coverage** – T01 validates the basic POST → GET flow. | Confirms the primary use case works before digging into edge cases. |\n| **Edge‑case payloads** – T05 (10 k‑char message) and T06 (embedded newline). | Shows awareness of boundary conditions that could break line‑based storage. |\n| **Concurrency awareness** – T09 runs two parallel POSTs and checks for corruption. | Addresses a classic race‑condition scenario for file‑append APIs. |\n| **Negative validation** – T03 (missing field) and T04 (wrong content‑type). | Ensures FastAPI validation is exercised and error codes are expected. |\n| **Idempotency / deduplication check** – T07 confirms the service does not silently drop duplicates. | Important for a logging endpoint that should be write‑only. |\n| **Order preservation** – T08 explicitly asserts FIFO ordering. | Critical for any audit‑trail style log. |\n\nOverall, the plan hits the *must‑have* functional semantics of the API.\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap ID | Missing / Inadequate Test | Business / Technical Impact | Why it’s high risk |\n|--------|---------------------------|-----------------------------|--------------------|\n| **H01 – File‑system failure (disk full / permission error)** | No test simulates inability to write to `logs.txt`. | POST could return 200 while the log is silently dropped, breaking audit compliance. | Real‑world deployments run on limited storage; failure mode must be observable. |\n| **H02 – Persistence across restarts** | No test restarts the server (or process) and then GETs the logs. | If the service writes to a temporary location or loses data on restart, logs are lost. | Logging is often used for post‑mortem analysis; loss is unacceptable. |\n| **H03 – Malformed JSON (syntax error)** | T03 only covers missing field, not invalid JSON syntax. | FastAPI will return 400 Bad Request; if the service crashes or returns 500, it indicates a parsing bug. | Parsing errors are common attack vectors and can cause service outage. |\n| **H04 – Missing `Content‑Type` header** | No test sends a valid JSON body without the header. | Some clients may omit the header; the server should still reject with 415 or 400. | Ambiguous request handling can lead to undefined behavior. |\n| **H05 – Unsupported HTTP methods** | No test for `GET /log`, `PUT /logs`, `DELETE /log`, etc. | Should return 405 Method Not Allowed; otherwise the API surface is unintentionally open. | Security and contract compliance. |\n| **H06 – Large‑scale concurrency** | T09 only uses 2 parallel threads. | Real traffic may involve dozens of simultaneous writes; race conditions may surface only under higher contention. | Potential log corruption or lost entries under load. |\n| **H07 – Unicode / non‑ASCII characters** | No test logs messages containing emojis, Cyrillic, Chinese, etc. | If the file is opened in the wrong encoding, characters may be mangled or cause write failures. | Internationalization and data integrity. |\n| **H08 – Log‑file size / performance of GET** | No test where `logs.txt` contains thousands of lines (e.g., 100 k). | GET may become memory‑heavy or time‑out; the API contract does not specify limits. | Service could become unusable in production. |\n| **H09 – HTTP response headers** | No verification of `Content‑Type: text/plain; charset=utf‑8` on GET, nor `Content‑Length`. | Clients rely on correct headers for proper rendering; missing/incorrect headers break integrations. | Compliance with OpenAPI spec. |\n| **H10 – Injection / special‑character handling** | No test for characters that could be interpreted by the shell or log‑parsers (e.g., `\\r`, `\\0`, `|`, `>`, `<`). | If the service writes raw payloads to a file, malicious payloads could corrupt the log file or enable command injection when the file is later processed. | Security critical. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap ID | Missing / Inadequate Test | Impact |\n|--------|---------------------------|--------|\n| **M01 – Message with multiple newlines** (beyond the single `\\n` case in T06) | Should verify that the service either escapes *all* line breaks or collapses them, never creates extra file lines. |\n| **M02 – Empty request body** (POST with `Content‑Length: 0`) | Should return 400/415, not 200 with an empty log entry. |\n| **M03 – Oversized payload** (e.g., 1 MB JSON) | Checks server‑side request‑size limits and that the service fails gracefully. |\n| **M04 – GET with `Accept: application/json`** | API is defined to return `text/plain`; the service should ignore unsupported `Accept` or return 406. |\n| **M05 – CORS headers** (if the API is intended for browser use) | Verify that `Access‑Control‑Allow‑Origin` is present or correctly omitted. |\n| **M06 – Log rotation / file‑size limit** (if the implementation rotates logs) | Ensure that after rotation the GET still returns the combined view or appropriate error. |\n| **M07 – HTTP/2 vs HTTP/1.1** | Verify that the service works under both protocols (especially if a reverse proxy is used). |\n| **M08 – Response time SLA** (e.g., < 200 ms for POST under normal load) | Basic performance sanity check. |\n| **M09 – Duplicate‑message handling under concurrency** (multiple threads posting the *same* UUID) | Confirms that deduplication is *not* happening unintentionally when many clients send the same payload. |\n| **M10 – File locking behavior** (POST while another process holds an exclusive lock on `logs.txt`) | Should return an error rather than silently drop the entry. |\n\n---\n\n## 4) Actionable Fixes  \n\nBelow are concrete test additions/adjustments mapped to the gaps above.  Each new test gets a unique ID (T11‑T30) that can be inserted into the existing matrix.\n\n| New Test ID | Title / Description | Method & Path | Request Details | Expected Outcome | Gap(s) Addressed |\n|-------------|---------------------|---------------|-----------------|------------------|------------------|\n| **T11** | **File‑system write failure (disk full)** | `POST /log` | Valid JSON, but before request, mount a tmpfs with limited size (e.g., 1 KB) and fill it so `logs.txt` cannot grow. | **507 Insufficient Storage** (or 500 with clear error message). No new line added. | H01 |\n| **T12** | **File‑system permission error** | `POST /log` | Same as T01, but `chmod 400 logs.txt` (read‑only) before request. | **403 Forbidden** or **500** with explicit “permission denied”. No line added. | H01 |\n| **T13** | **Persistence after restart** | `POST /log` → **restart server** → `GET /logs` | Send a unique message, stop the process, start it again (same file location). | GET returns the previously logged line; status 200. | H02 |\n| **T14** | **Malformed JSON syntax** | `POST /log` | Header `Content-Type: application/json`; Body: `{ \"message\": \"oops\", }` (trailing comma). | **400 Bad Request** (FastAPI JSONDecodeError). No line added. | H03 |\n| **T15** | **Missing `Content-Type` header** | `POST /log` | No `Content-Type`; body is valid JSON. | **415 Unsupported Media Type** (or 400). No line added. | H04 |\n| **T16** | **Unsupported HTTP method – GET /log** | `GET /log` | – | **405 Method Not Allowed** with `Allow: POST`. | H05 |\n| **T17** | **Unsupported HTTP method – PUT /logs** | `PUT /logs` | – | **405 Method Not Allowed** with `Allow: GET`. | H05 |\n| **T18** | **High‑concurrency stress (10 parallel POSTs)** | Parallel `POST /log` (10 threads) | Each thread sends a distinct UUID message. | All 10 messages appear in GET (order may vary). Exactly 10 new lines, no interleaving or corruption. | H06 |\n| **T19** | **Unicode / Emoji payload** | `POST /log` | Body `{ \"message\": \"😀 Привет 🌍 你好\" }` | GET returns the exact Unicode string on a single line; response header `charset=utf-8`. | H07 |\n| **T20** | **Large log file retrieval** | `GET /logs` | Pre‑populate `logs.txt` with 100 000 lines (e.g., via a script). | GET returns body size > 5 MB within acceptable latency (< 2 s). No truncation. | H08 |\n| **T21** | **Response header validation** | `GET /logs` | – | Header `Content-Type: text/plain; charset=utf-8`. Header `Content-Length` matches body length. | H09 |\n| **T22** | **Injection‑safe handling of control characters** | `POST /log` | Body `{ \"message\": \"cmd|rm -rf /\" }` | GET shows the literal string; no extra lines, no execution side‑effects. | H10 |\n| **T23** | **Multiple embedded newlines** | `POST /log` | Body `{ \"message\": \"line1\\nline2\\r\\nline3\\n\\nline5\" }` | GET contains **one** line where all line‑breaks are either escaped (`\\n`) or replaced (e.g., space). No extra file lines. | M01 |\n| **T24** | **Empty request body** | `POST /log` | Header `Content-Type: application/json`; body empty. | **400 Bad Request** (FastAPI). No line added. | M02 |\n| **T25** | **Oversized payload (1 MB)** | `POST /log` | Body `{ \"message\": \"<1 MB of 'A'>\" }` | Expected: **413 Payload Too Large** (if server limit) or graceful 400 with clear message. No line added. | M03 |\n| **T26** | **Unsupported Accept header** | `GET /logs` | Header `Accept: application/json` | **406 Not Acceptable** *or* fallback to `text/plain` with correct `Content-Type`. Verify behavior matches spec. | M04 |\n| **T27** | **CORS preflight** (if API is public) | `OPTIONS /log` | Origin header set, Access‑Control‑Request‑Method: POST | Response includes `Access-Control-Allow-Origin` (or correctly omitted) and `Access-Control-Allow-Methods: POST`. | M05 |\n| **T28** | **Log rotation handling** | Simulate rotation (rename `logs.txt` → `logs.1.txt`, create new empty `logs.txt`) then `GET /logs` | – | GET returns contents of the *current* `logs.txt` only (empty) – confirm no cross‑file leakage. | M06 |\n| **T29** | **HTTP/2 compatibility** | Same as T01 but using an HTTP/2 client (e.g., `httpx` with `http2=True`). | – | Same semantics as HTTP/1.1; status 200, correct body. | M07 |\n| **T30** | **SLA response time** | `POST /log` (single request) | – | Response time ≤ 200 ms under idle system (measure with high‑resolution timer). | M08 |\n\n### Quick Wins for Existing Tests\n| Existing Test | Suggested tweak |\n|---------------|-----------------|\n| **T03** – Missing field | Add a sub‑case with *invalid JSON syntax* (covers H03). |\n| **T04** – Wrong content‑type | Add a sub‑case where the header is **missing** (covers H04). |\n| **T09** – Concurrency (2 threads) | Extend to 5‑10 threads in the same test or split into T18. |\n| **T06** – Newline handling | Clarify expected transformation (escape vs replace) and add a check for **multiple** newlines (covers M01). |\n| **T10** – Empty GET | Verify `Content-Type` header (covers H09). |\n\n---\n\n### Summary of Priorities\n1. **Implement H01‑H05 immediately** – they protect data integrity and contract compliance.\n2. **Add high‑concurrency (T18) and persistence (T13) tests** before any performance tuning.\n3. **Cover Unicode, injection, and large‑payload scenarios (T19‑T25)** to harden security and robustness.\n4. **Validate response headers and method constraints (T21, T16‑T17, T26‑T27)** to ensure the API matches its OpenAPI definition.\n5. **Run the large‑log retrieval test (T20) and SLA timing (T30)** as part of a performance baseline.\n\nAddressing these gaps will move the test suite from “basic functional sanity” to a **production‑grade verification** that catches data loss, security regressions, and scalability issues before they reach customers.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_log_and_retrieve",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "positive",
+          "focus": "verify that a valid log message is stored and retrievable",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": "__UNIQUE_STRING__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.text == \"\"",
+            "assert content_type.startswith('text/plain')",
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/plain')"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "empty_message",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "positive",
+          "focus": "ensure empty string messages are logged as an empty line",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": ""
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.text == \"\"",
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "missing_field_negative",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "negative",
+          "focus": "reject payload without required 'message' field",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {}
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert 'detail' in response.text"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "wrong_content_type_negative",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "negative",
+          "focus": "reject non‑JSON payloads",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain"
+            },
+            "cookies": {},
+            "body": "plain text payload"
+          },
+          "expected_status": [
+            400,
+            415,
+            422
+          ],
+          "assertions": [
+            "if response.status_code == 415:",
+            "assert 'Unsupported Media Type' in response.text",
+            "if response.status_code != 415:",
+            "assert isinstance(data, dict)",
+            "assert ('detail' in data) or ('message' in data)"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "very_long_message",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "positive",
+          "focus": "handle maximum‑size message without truncation",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": "__LONG_A_STRING__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "newline_message",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "negative",
+          "focus": "ensure internal newlines are not turned into extra file lines",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": "first line\nsecond line"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert isinstance(data, dict) or data is None"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "concurrent_logging",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "positive",
+          "focus": "verify no corruption when two logs are written concurrently",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": "message_value"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "persistence_after_restart",
+          "method": "POST",
+          "path": "/log",
+          "scenario_kind": "positive",
+          "focus": "confirm logs survive a server restart",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "message": "__UNIQUE_STRING__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.status_code == 200"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Logger-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

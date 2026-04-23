@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: CompilationNow
+  description: CompilationNow is a simple webapp that returns compiler output for
+    a given single-file code snippet in either TypeScript or C++
+  version: 1.0.0
+paths:
+  /compile:
+    post:
+      summary: Attempt to compile file and returns whether compilation succeeds and
+        if present, compiler errors.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileName:
+                  type: string
+                fileContent:
+                  type: string
+      responses:
+        '200':
+          description: Whether compilation passed and compiler errors in case that
+            the compilation failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hasError:
+                    type: boolean
+                  compilerError:
+                    type: string | null

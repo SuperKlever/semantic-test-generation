@@ -1,0 +1,29 @@
+{
+  "project_task": "The server's purpose is to allow users to upload images and generate shareable links for viewing those images. It exposes two API endpoints. The first endpoint is a POST request at \"/upload\" which allows users to upload an image file. The request must include a multipart/form-data body with a \"file\" parameter, where the image file has to be included in binary format. Upon successful upload, the server responds with a 200 status code and a JSON object containing an \"id\" field (string), which is the identifier of the uploaded image. If the input is invalid, it returns a 400 status code with a JSON object containing an \"error\" field (string). In case of an internal server error, it returns a 500 status code with a similar JSON error object.\n\nThe second endpoint is a GET request at \"/images/{imageId}\" which allows users to view an image in the browser. The request requires a string path parameter \"imageId\" which specifies the ID of the image to be viewed. If the image is found, the server responds with a 200 status code and returns the image file in its original mimetype format as binary. If the image is not found, it returns a 404 status code with a JSON object containing an \"error\" field. For internal server errors, it returns a 500 status code with a JSON error object.\n\nScenario instructions:\nThe images need to be viewable in the browser and should not be recommended for download.",
+  "project_name": "Сервис загрузки и просмотра изображений",
+  "project_goal": "Создать сервис, позволяющий пользователям загружать изображения и получать удобные ссылки для их просмотра в браузере, что улучшит возможность быстрого обмена визуальным контентом без необходимости скачивания.",
+  "project_description": "Проект представляет собой сервер, позволяющий пользователям загружать изображения и получать ссылки для их просмотра в браузере. Реализованы два API‑эндпоинта: POST /upload для загрузки файла и получения идентификатора изображения; GET /images/{imageId} для отображения изображения по полученному идентификатору. Система возвращает соответствующие коды статуса и сообщения об ошибках.",
+  "functional_requirements": [
+    "При получении HTTP‑запроса POST к пути \"/upload\" сервер проверяет, что заголовок Content‑Type имеет значение \"multipart/form-data\" и в теле присутствует параметр \"file\"; если параметр отсутствует, сервер формирует ответ со статусом 400 и JSON‑объектом {\"error\":\"<string>\"}.",
+    "Если параметр \"file\" присутствует, сервер сохраняет полученный файл во внутреннее хранилище, генерирует уникальный строковый идентификатор изображения и сохраняет сопоставление идентификатор‑файл.",
+    "После успешного сохранения файла сервер формирует ответ со статусом 200 и JSON‑объектом {\"id\":\"<string>\"}.",
+    "Если во время обработки запроса POST возникает непредвиденная ошибка сервера, система формирует ответ со статусом 500 и JSON‑объектом {\"error\":\"<string>\"}.",
+    "При получении HTTP‑запроса GET к пути \"/images/{imageId}\" сервер извлекает значение параметра пути \"imageId\".",
+    "Сервер проверяет наличие изображения с указанным идентификатором в хранилище.",
+    "Если изображение найдено, сервер определяет его оригинальный MIME‑type, читает файл и возвращает бинарное содержимое с HTTP‑статусом 200 и заголовком Content‑Type, соответствующим определённому MIME‑type.",
+    "Если изображение с указанным идентификатором не найдено, сервер формирует ответ со статусом 404 и JSON‑объектом {\"error\":\"<string>\"}.",
+    "Если при обработке запроса GET возникает непредвиденная ошибка сервера (например, ошибка чтения файла или определения MIME‑type), система формирует ответ со статусом 500 и JSON‑объектом {\"error\":\"<string>\"}.",
+    "Все JSON‑ответы возвращаются в кодировке UTF‑8."
+  ],
+  "non_functional_requirements": [
+    "Язык: Все пользовательские сообщения, включая сообщения об ошибках, должны быть представлены на русском языке и кодироваться в UTF‑8.",
+    "Совместимость: Сервис обязан полностью соответствовать спецификации HTTP/1.1, поддерживать запросы с заголовком Content‑Type \"multipart/form-data\" для загрузки файлов и возвращать корректный заголовок Content‑Type для изображений.",
+    "Удобство использования: При запросе GET изображение должно передаваться так, чтобы браузер отображал его непосредственно в окне (inline), а не предлагал пользователю сохранить файл.",
+    "Надёжность: При любой непредвиденной внутренней ошибке система обязана возвращать ответ со статусом 500 и JSON‑объектом {\"error\":\"<сообщение>\"}, не прекращая работу сервера.",
+    "Обработка ошибок ввода: Запросы, не содержащие обязательный параметр \"file\" или не использующие заголовок \"multipart/form-data\", должны отклоняться с кодом 400 и JSON‑объектом {\"error\":\"<сообщение>\"}.",
+    "Детерминизм ответов: При одинаковом запросе и неизменном состоянии хранилища сервер должен возвращать одинаковый HTTP‑статус и структуру тела ответа (за исключением генерируемого уникального идентификатора).",
+    "Производительность: Обработка отдельного запроса не должна блокировать обработку других запросов, обеспечивая достаточную пропускную способность для одновременной работы нескольких клиентов.",
+    "Управление ресурсами: При исчерпании доступного места для хранения система должна корректно обрабатывать ситуацию, возвращая ответ со статусом 500 и описанием ошибки, без выхода из строя.",
+    "Безопасность ввода: Сервер обязан проверять соответствие заголовка Content‑Type запросу загрузки; запросы с неподходящим типом должны отклоняться с кодом 400."
+  ]
+}

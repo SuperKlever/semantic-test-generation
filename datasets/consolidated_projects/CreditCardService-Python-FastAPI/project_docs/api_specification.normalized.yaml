@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: Credit Card Phone Association Service
+  description: A simple service to checking credit cards with phones.
+  version: 1.0.0
+paths:
+  /associate_card:
+    post:
+      summary: Create a new association of a credit card number with a phone number.
+      operationId: associateCard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                credit_card:
+                  type: string
+                  description: Number of the credit card
+                phone:
+                  type: string
+                  description: Phone number
+      responses:
+        '201':
+          description: Association created successfully
+        '400':
+          description: Invalid request
+  /retrieve_cards:
+    post:
+      summary: Retrieve cards associated with a set of phone numbers. A card must
+        be associated with all given phone numbers to be returned.
+      operationId: retrieveCard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone_numbers:
+                  type: array
+                  items:
+                    type: string
+                  description: Phone numbers
+              required:
+              - phone_numbers
+      responses:
+        '200':
+          description: Credit cards found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card_numbers:
+                    type: array
+                    items:
+                      type: string
+                    description: Credit cards associated with all given phone numbers.
+        '400':
+          description: Invalid request
+        '404':
+          description: Not found

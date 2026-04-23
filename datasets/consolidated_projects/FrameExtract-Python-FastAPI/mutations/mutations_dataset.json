@@ -1,0 +1,34 @@
+{
+  "project": "FrameExtract-Python-FastAPI",
+  "original_file": "app.py",
+  "mutations_count": 3,
+  "mutated_files": [
+    {
+      "file": "app_mutation_01.py",
+      "mutation_id": "api_contract_drift.007",
+      "class_id": "api_contract_drift",
+      "subtype": "Неконсистентность HTTP-статусов",
+      "summary": "Ошибка доменной логики отдается как успешный ответ.",
+      "target_line": 86,
+      "change_note": "status_code changed from 404 to 200"
+    },
+    {
+      "file": "app_mutation_02.py",
+      "mutation_id": "business_invariants.001",
+      "class_id": "business_invariants",
+      "subtype": "Пропуск межполевого инварианта",
+      "summary": "Скидка может превысить базовую сумму, операция считается валидной.",
+      "target_line": 85,
+      "change_note": "if-condition negated"
+    },
+    {
+      "file": "app_mutation_03.py",
+      "mutation_id": "human_factor_universal.041",
+      "class_id": "human_factor_universal",
+      "subtype": "Неверный оператор сравнения на границе",
+      "summary": "Граничное значение 18 ошибочно исключается из валидного диапазона.",
+      "target_line": 85,
+      "change_note": "comparison operator Lt mutated"
+    }
+  ]
+}

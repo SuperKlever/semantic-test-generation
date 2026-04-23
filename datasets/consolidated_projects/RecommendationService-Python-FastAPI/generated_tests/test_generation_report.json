@@ -1,0 +1,300 @@
+﻿{
+  "task_id": "RecommendationService-Python-FastAPI",
+  "project_name": "Recommendation",
+  "generated_at": "2026-04-22T11:08:24.924705+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\RecommendationService-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\RecommendationService-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\RecommendationService-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Recommendation Service (FastAPI)**  \n*All tests are written to be run repeatedly without state collisions – product names contain a UUID‑style suffix.*  \n\n| ID | Short name | Method & Path | Concrete request data | Expected status | Semantic assertions |\n|----|------------|---------------|-----------------------|-----------------|----------------------|\n| **T01** | **Create & Retrieve Happy Path** | **POST** `/recommender` | ```json { \"product_name\": \"Apple‑{{uuid}}\", \"tags\": [\"fruit\", \"fresh\"] }``` | 200 | • Response body is empty or contains a success message (no error). <br>• Subsequent **GET** `/recommender?tags=fruit` returns HTML containing a `<li>` whose text includes “Apple‑{{uuid}}”. |\n| **T02** | **GET Union of Multiple Tags** | **POST** (setup) → **GET** `/recommender?tags=fruit,organic` | 1️⃣ POST `{ \"product_name\": \"Banana‑{{uuid}}\", \"tags\": [\"fruit\"] }`  <br>2️⃣ POST `{ \"product_name\": \"Carrot‑{{uuid}}\", \"tags\": [\"vegetable\",\"organic\"] }`  <br>3️⃣ GET `tags=fruit,organic` | 200 | • HTML contains `<li>` for **Banana‑{{uuid}}** (matched via *fruit*). <br>• HTML contains `<li>` for **Carrot‑{{uuid}}** (matched via *organic*). <br>• No other `<li>` elements are present (list length = 2). |\n| **T03** | **No‑Match Returns Empty List** | **GET** `/recommender?tags=nonexistent` | – | 200 | • Response body matches the pattern of an empty list (e.g., `\"<ul></ul>\"` or an empty string). <br>• Count of `<li>` elements = 0. |\n| **T04** | **Missing `product_name` → 400** | **POST** `/recommender` | ```json { \"tags\": [\"snack\"] }``` | 400 | • JSON error payload contains a message mentioning “product_name”. <br>• No new product is created (verify with a subsequent GET on `tags=snack` – list length unchanged). |\n| **T05** | **Invalid `tags` Type → 400** | **POST** `/recommender` | ```json { \"product_name\": \"Chips‑{{uuid}}\", \"tags\": \"snack\" }``` | 400 | • Error response mentions that `tags` must be an array. |\n| **T06** | **Empty `tags` Array – Product Not Searchable** | **POST** `/recommender` | ```json { \"product_name\": \"Mystery‑{{uuid}}\", \"tags\": [] }``` | 200 | • POST succeeds. <br>• GET `/recommender?tags=any` does **not** contain “Mystery‑{{uuid}}” (product never appears because it has no tags). |\n| **T07** | **Idempotent Creation – Duplicate POST** | **POST** `/recommender` (twice) | ```json { \"product_name\": \"Duplicate‑{{uuid}}\", \"tags\": [\"unique\"] }``` | 200 (both calls) | • After two identical POSTs, GET `tags=unique` returns exactly **one** `<li>` for “Duplicate‑{{uuid}}” **or** two, depending on service semantics. <br>• The test records the observed count and asserts that it is **stable** across repeated runs (no exponential growth). |\n| **T08** | **HTML Well‑Formedness** | **POST** `/recommender` → **GET** `/recommender?tags=wellformed` | 1️⃣ POST `{ \"product_name\": \"WellFormed‑{{uuid}}\", \"tags\": [\"wellformed\"] }` <br>2️⃣ GET `tags=wellformed` | 200 | • Response `Content‑Type` is `text/html`. <br>• The body parses as valid HTML (e.g., using an HTML parser). <br>• Contains a single `<li>` whose inner text includes “WellFormed‑{{uuid}}”. <br>• Each `<li>` includes an `<a href=\"...\">` element (if the spec provides links). |\n| **T09** | **Malformed `tags` Query (empty string) → Empty Result** | **GET** `/recommender?tags=` | – | 200 | • Treated as “no tags supplied”; service returns an empty list (no `<li>`). <br>• No 4xx error is raised – the endpoint tolerates empty query but yields no matches. |\n| **T10** | **Case‑Insensitive Tag Matching** *(optional, based on implementation)* | **POST** `/recommender` → **GET** `/recommender?tags=FruIT` | 1️⃣ POST `{ \"product_name\": \"CaseTest‑{{uuid}}\", \"tags\": [\"fruit\"] }` <br>2️⃣ GET `tags=FruIT` | 200 | • HTML contains `<li>` for “CaseTest‑{{uuid}}”, proving that tag comparison is case‑insensitive. (If the service is case‑sensitive, the test should expect absence and be marked as a known limitation.) |\n\n### Execution Flow Notes\n1. **Setup / Teardown** – Each test generates a fresh `{{uuid}}` (e.g., `uuid4()`) for `product_name`. No explicit teardown is required because the service does not expose delete; using unique names prevents collisions across runs.\n2. **Stateful Dependencies** – Tests that need a product to exist (T01‑T03, T06‑T08, T10) perform a POST as part of the test setup.\n3. **Idempotency Check (T07)** – Running the test repeatedly must not cause the product count to increase indefinitely; the assertion verifies stability.\n4. **Boundary Conditions** – Empty tags array (T06) and empty query string (T09) test the lower bounds of allowed input.\n5. **Semantic Focus** – Assertions go beyond status codes: they validate HTML structure, content presence, and logical behavior (e.g., union of tag matches, non‑appearance of untaged products).\n\n---  \n*All tests are ready to be encoded into a FastAPI‑compatible test suite (e.g., pytest + httpx).*",
+    "critique_text": "**QA Review – Recommendation Service Test Plan**  \n\n---\n\n## 1) Strengths  \n\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Idempotent data generation** – every test uses a UUID‑suffix in `product_name`. | Guarantees isolation between runs and eliminates flaky “already‑exists” failures. |\n| **Semantic assertions beyond status codes** – checks HTML content, list length, and tag‑matching logic. | Verifies real business behaviour (the service is meant to return a human‑readable list). |\n| **Explicit setup/teardown notes** – each test creates its own product; no delete endpoint is required. | Makes the plan executable as a pure‑API test suite (pytest + httpx). |\n| **Coverage of happy‑path CRUD** – T01, T02, T03 validate basic creation and retrieval, including union of tags. | Confirms the core functional contract of the service. |\n| **Negative‑input validation** – T04, T05, T06 test missing fields, wrong types, and empty tag arrays. | Ensures the API returns the documented 400 responses for malformed payloads. |\n| **HTML well‑formedness check (T08)** – validates `Content‑Type` and parsable HTML. | Guarantees that downstream consumers (browsers, scrapers) can reliably consume the response. |\n\nOverall the plan is concise, repeatable, and focused on the service’s primary contract.\n\n---\n\n## 2) High‑Risk Gaps  \n\n| Gap (Test ID) | Why it is critical | Impact if left untested |\n|---------------|--------------------|------------------------|\n| **Missing required query‑parameter validation** – no test for a GET request **without** the `tags` query param (or with it omitted). | The OpenAPI spec marks `tags` as `required:true`. The service should return **400** (or a clear error) when the param is absent. | Undetected 200‑OK with empty list could mask a contract violation; clients may rely on a 400 and break. |\n| **Ambiguous expectations in T07 (Duplicate POST)** – the test says “one **or** two `<li>` elements” and only asserts “stable count”. | The service’s semantics for duplicate product names are undefined. If duplicates are allowed, the count will grow; if they are deduped, the count stays 1. | Test will pass regardless of the actual (possibly wrong) behaviour, giving a false sense of correctness. |\n| **T08 assumes `<a href>` links** – the spec only guarantees an HTML string, not that each `<li>` contains an `<a>`. | If the implementation does not embed links, the test will fail for the wrong reason (spec‑driven). | Mis‑leading failure; developers may spend time adding unnecessary markup. |\n| **T09 treats empty `tags=` as “no tags supplied → empty list”** – but the OpenAPI definition marks `tags` as required, so the correct response should be **400**. | The test validates a behaviour that contradicts the contract. | If the service incorrectly returns 200, the test will *pass* while the API is non‑compliant. |\n| **Security – XSS / HTML injection not covered** – no test sends product names or tags containing HTML/JS payloads. | The service returns raw strings inside HTML; without proper escaping, an attacker could inject script. | Potential cross‑site scripting vulnerability in any UI that renders the HTML response. |\n| **Invalid JSON payload handling** – no test for malformed JSON (e.g., missing closing brace) or extra unexpected fields. | FastAPI will raise a 422 or 400; the service should handle it gracefully. | Uncaught 500 errors could surface in production. |\n| **Duplicate tags in request (both POST body and GET query)** – not tested. | Duplicate entries could cause duplicate `<li>` items or affect tag‑matching logic. | Incorrect duplicate results or performance degradation. |\n| **Unicode / special‑character handling** – no test for non‑ASCII product names or tags (e.g., emojis, Cyrillic). | APIs must be UTF‑8 safe. | Garbled output or 500 errors when users submit international data. |\n| **Maximum‑size / boundary testing** – no test for very large tag lists (e.g., 10 000 tags) or extremely long product names. | Could expose memory‑leak, time‑outs, or truncation bugs. | Service may crash or silently drop data under load. |\n| **Concurrent creation** – no test that simulates multiple simultaneous POSTs for the same product. | Race conditions could lead to duplicate entries or DB integrity errors. | Data inconsistency in production. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n\n| Gap (Test ID) | Why it matters (medium risk) | Suggested mitigation |\n|---------------|-----------------------------|----------------------|\n| **Content‑Type of POST response** – the plan only checks status code, not that the response body (if any) is `application/json` or `text/plain`. | Clients may parse the body assuming a certain media type. | Add a check for `Content‑Type` header on POST 200/400 responses. |\n| **Rate‑limiting / throttling** – not covered. | High traffic could trigger hidden limits, causing intermittent 429 errors. | Add a simple loop that fires > N requests per second and asserts expected status (200 or 429). |\n| **Pagination / result‑size limits** – spec does not mention, but implementation may cap list size. | Large result sets could be truncated silently. | Verify that a GET with many matching products returns all expected `<li>` elements (or a documented limit). |\n| **Tag whitespace handling** – tags like `\" fruit \"` or `\"fruit , fresh\"` are not tested. | Trimming or splitting logic may be buggy. | Test POST with tags containing leading/trailing spaces and GET with spaces in query string. |\n| **Order‑independence of tags** – GET `tags=organic,fruit` vs `fruit,organic`. | Service should treat the set as unordered. | Verify both queries return identical HTML (ignoring order of `<li>`). |\n| **Duplicate tags in GET query** – e.g., `tags=fruit,fruit`. | Could cause duplicate `<li>` entries. | Ensure result list contains each product only once. |\n| **HTTP method safety** – sending a GET to `/recommender` with a body (should be ignored). | Some frameworks mishandle bodies on GET. | Send a GET with a JSON body and assert 200 with normal behavior (no error). |\n| **Error‑message format consistency** – tests only check that the message *mentions* a field. | Clients may rely on a structured error schema (e.g., `{\"detail\":\"…\"}`). | Verify that error responses conform to a JSON schema (if any) or at least are `application/json`. |\n| **Missing `tags` array items validation** – empty strings inside the array (`[\"\", \"fruit\"]`). | May produce empty `<li>` entries. | Ensure such payloads are rejected (400) or sanitized. |\n| **URL‑encoding of special characters in query** – tags containing commas, spaces, or `%`. | Incorrect parsing could lead to mismatched results. | Test GET with encoded tags like `tags=spicy%20sauce,coffee%2Cbean`. |\n\n---\n\n## 4) Actionable Fixes  \n\nBelow are concrete, test‑case‑level changes that close the gaps. Add the new tests to the matrix (new IDs) and adjust the ambiguous ones.\n\n| Fix ID | Description | Related existing test(s) | Implementation tip |\n|-------|-------------|--------------------------|--------------------|\n| **F01** | **Validate missing required query param** – `GET /recommender` **without** `tags`. Expect **400** (or 422) and a JSON error payload. | None (gap) | ```http GET /recommender``` → assert `status_code == 400` and `response.headers[\"Content-Type\"] == \"application/json\"` |\n| **F02** | **Clarify duplicate‑POST semantics** – decide whether duplicate `product_name` is allowed. Create two deterministic tests: <br>• **F02‑A**: Service *dedupes* – second POST returns 200 but GET shows **1** entry. <br>• **F02‑B**: Service *allows* duplicates – GET shows **2** entries. | T07 | Replace T07 with **F02‑A** or **F02‑B** based on product spec; assert exact count. |\n| **F03** | **Remove link‑expectation from HTML test** – modify T08 to only require well‑formed HTML and presence of the `<li>` with product name. | T08 | Delete the “each `<li>` includes an `<a href>`” bullet. |\n| **F04** | **Correct empty‑query behavior** – change T09 to expect **400** (or 422) when `tags=` is empty or omitted. | T09 | ```GET /recommender?tags=``` → assert `status_code == 400`. |\n| **F05** | **XSS / HTML‑escaping test** – POST a product with name `<script>alert(1)</script>` and tag `\"<b>\"`. Verify that the returned HTML **escapes** the characters (e.g., `&lt;script&gt;`). | None (gap) | ```POST ... {\"product_name\":\"<script>alert(1)</script>\", \"tags\":[\"<b>\"]}``` → parse GET response and assert no raw `<script>` tag appears. |\n| **F06** | **Malformed JSON test** – send a POST with broken JSON (`{\"product_name\":\"Bad\", \"tags\":[\"a\"]`) and expect **400** (or 422). | None (gap) | Use raw string body without closing brace. |\n| **F07** | **Duplicate tags handling** – POST with `tags:[\"fruit\",\"fruit\"]` and GET with `tags=fruit,fruit`. Assert product appears **once**. | None (gap) | ```POST ... {\"tags\":[\"fruit\",\"fruit\"]}``` → GET → count `<li>` = 1. |\n| **F08** | **Unicode / special‑character test** – POST product `\"Тест‑{{uuid}}\"` with tag `\"молоко\"` and verify correct rendering. | None (gap) | Ensure request/response encoding is UTF‑8; parse HTML and assert presence of Unicode strings. |\n| **F09** | **Large payload test** – POST a product with **1000** tags and then GET with a subset of those tags. Expect 200 and correct matching. | None (gap) | Generate list `[\"tag0\",\"tag1\",...,\"tag999\"]`. |\n| **F10** | **Concurrent creation test** – spawn 10 threads each posting the **same** product name simultaneously. Verify final count matches the defined duplicate policy (e.g., 1 if deduped, 10 if allowed). | None (gap) | Use `concurrent.futures.ThreadPoolExecutor`. |\n| **F11** | **Rate‑limit test** – send 50 rapid GET requests; if the service implements throttling, expect occasional **429**; otherwise all **200**. | None (gap) | Record distribution of status codes; assert no 5xx. |\n| **F12** | **Content‑Type check on POST responses** – for both success (200) and error (400) responses, assert `Content-Type` is `application/json` (or `text/plain` if spec says). | T04, T05, T06 | ```assert response.headers[\"content-type\"].startswith(\"application/json\")``` |\n| **F13** | **Whitespace & URL‑encoding handling** – POST tags `[\" fresh \", \"organic\"]`; GET with `tags= fresh ,organic` (URL‑encoded spaces). Verify product appears once. | None (gap) | Encode query as `tags=%20fresh%20,organic`. |\n| **F14** | **Order‑independence test** – GET with `tags=fruit,organic` vs `organic,fruit`; assert identical HTML (ignoring `<li>` order). | None (gap) | Sort the list of product names before comparison. |\n| **F15** | **Empty string inside tags array** – POST `tags:[\"\"]`. Expect **400** (or sanitization). | None (gap) | ```POST ... {\"tags\":[\"\"]}``` → assert 400. |\n\n### Quick Refactor of Existing Tests  \n\n| Existing ID | Change needed | Reason |\n|-------------|---------------|--------|\n| **T07** | Replace with **F02‑A** or **F02‑B** (deterministic count). | Removes ambiguity. |\n| **T08** | Drop the `<a href>` requirement (see **F03**). | Aligns with spec. |\n| **T09** | Expect 400 (see **F04**). | Conforms to required query‑param rule. |\n| **T10** | Move to a separate optional suite; clearly label as “implementation‑specific”. | Avoid mixing optional behaviour with mandatory coverage. |\n\n---\n\n### Summary  \n\nThe draft plan already covers the core happy‑path and basic validation, but it leaves several **high‑risk** contract, security, and determinism gaps. By adding the fixes above (especially **F01–F05** and clarifying **T07/T08/T09**), the test suite will:\n\n1. **Fully enforce the OpenAPI contract** (required params, error formats).  \n2. **Provide deterministic expectations** for duplicate handling.  \n3. **Guard against injection/XSS** and ensure proper Unicode handling.  \n4. **Stress‑test boundary conditions** (large payloads, concurrency, rate limits).  \n\nImplementing these actionable fixes will raise the test coverage from “functional smoke” to a robust, production‑ready verification suite.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "post_product_fruit_success",
+          "method": "POST",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "Create a product with tag 'fruit'; expect HTTP 200.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "product_name": "__UNIQUE_STRING_FRUIT__",
+              "tags": [
+                "fruit"
+              ]
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.text == '' or response.text.strip() == ''"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "get_product_by_fruit_tag",
+          "method": "GET",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the product created in T01 by tag 'fruit'; expect it appears in the HTML list.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "tags": "fruit"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/html')",
+            "assert '<li>' in response.text"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "post_product_organic_success",
+          "method": "POST",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "Create a product with tag 'organic'; expect HTTP 200.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "product_name": "__UNIQUE_STRING_ORG__",
+              "tags": [
+                "organic"
+              ]
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.text == '' or response.text.strip() == ''"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "get_union_of_fruit_and_organic_tags",
+          "method": "GET",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "After T01 and T03, query tags 'fruit,organic' and expect both products in the result.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "tags": "fruit,organic"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/html')",
+            "assert response.text.count('<li>') == 2"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "get_no_match_empty_list",
+          "method": "GET",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "Query with a tag that matches no products; expect an empty HTML list.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "tags": "nonexistenttag"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type.startswith('text/html')",
+            "assert '<li>' not in response.text",
+            "assert '<ul></ul>' in response.text or response.text.strip() == ''"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "post_missing_product_name",
+          "method": "POST",
+          "path": "/recommender",
+          "scenario_kind": "negative",
+          "focus": "Send payload without 'product_name'; expect 400 with error mentioning the missing field.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "tags": [
+                "snack"
+              ]
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'product_name' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "post_invalid_tags_type",
+          "method": "POST",
+          "path": "/recommender",
+          "scenario_kind": "negative",
+          "focus": "Send 'tags' as a string instead of an array; expect 400 with error mentioning 'tags'.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "product_name": "__UNIQUE_STRING_INVALID_TAGS__",
+              "tags": "snack"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'tags' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "post_empty_tags_array_success",
+          "method": "POST",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "Create a product with an empty tags array; expect success (200).",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "product_name": "__UNIQUE_STRING_EMPTY__",
+              "tags": []
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.text == '' or response.text.strip() == ''"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "get_product_not_found_after_empty_tags",
+          "method": "GET",
+          "path": "/recommender",
+          "scenario_kind": "positive",
+          "focus": "After T08, query any tag; the product with empty tags should not appear.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "tags": "any"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200"
+          ]
+        },
+        {
+          "id": "T10",
+          "name": "duplicate_post_creates_two_entries",
+          "method": "GET",
+          "path": "/recommender",
+          "scenario_kind": "negative",
+          "focus": "After posting the same product twice (setup), query its tag and expect exactly two list items.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "tags": "unique"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/html')",
+            "assert response.text.count('<li>') == 2"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\RecommendationService-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

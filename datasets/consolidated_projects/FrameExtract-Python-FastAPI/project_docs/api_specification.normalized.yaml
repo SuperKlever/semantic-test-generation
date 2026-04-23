@@ -1,0 +1,40 @@
+openapi: 3.0.3
+info:
+  title: FrameExtract
+  description: A simple webapp to extract a specific frame from an uploaded video
+  version: 1.0.0
+paths:
+  /extract:
+    post:
+      summary: Attempt to extract the frame at the specified second from the user-uploaded
+        video
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                videoFileName:
+                  type: string
+                frameNumber:
+                  type: int
+                video:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: The extracted image if it was possible to extract the image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Frame not found at the specified second.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string

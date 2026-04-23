@@ -1,0 +1,27 @@
+{
+  "project_task": "\"\nThe server is designed to manage associations between credit card numbers and phone numbers. It provides two main API endpoints.\n\nThe first endpoint, `/associate_card`, is a POST request that allows users to create a new association between a credit card number and a phone number. The request body must be in JSON format and include two fields: `credit_card`, which is a string representing the credit card number, and `phone`, which is a string representing the phone number. Upon successful creation of the association, the server responds with a status code of 201, indicating that the association was created successfully.\n\nThe second endpoint, `/retrieve_cards`, is also a POST request. It is used to retrieve credit card numbers that are associated with a specified set of phone numbers. The request body must be in JSON format and include a field named `phone_numbers`, which is an array of strings representing the phone numbers. The server will return credit card numbers that are associated with all the provided phone numbers. If successful, the server responds with a status code of 200 and a JSON object containing a field named `card_numbers`, which is an array of strings representing the credit card numbers associated with the given phone numbers. If the request is invalid, the server responds with a status code of 400, and if no matching credit cards are found, it responds with a status code of 404.",
+  "project_name": "Управление связями карт и телефонов",
+  "project_goal": "Создать сервис, позволяющий быстро и точно связывать номера кредитных карт с телефонными номерами и получать их по запросу, тем самым упрощая процесс управления данными и повышая эффективность работы за счёт снижения трудозатрат и повышения точности информации.",
+  "project_description": "Проект представляет собой сервер, предназначенный для управления связями между номерами кредитных карт и телефонами. Предоставляет два API‑endpoint'а: POST /associate_card — создание новой ассоциации (credit_card, phone) с ответом 201; POST /retrieve_cards — получение номеров карт, связанных с заданным набором телефонных номеров (phone_numbers), с ответом 200 и массивом card_numbers, а также обработку ошибок 400 и 404.",
+  "functional_requirements": [
+    "При получении HTTP POST запроса к эндпоинту /associate_card сервер разбирает тело запроса как JSON.",
+    "Сервер проверяет, что в JSON присутствуют обязательные поля «credit_card» и «phone», оба являются строками; при отсутствии поля или неверном типе возвращает ответ с HTTP‑статусом 400 и сообщением об ошибке.",
+    "После успешной валидации сервер сохраняет полученную пару (credit_card, phone) в постоянное хранилище ассоциаций.",
+    "При успешном сохранении ассоциации сервер формирует ответ с HTTP‑статусом 201; тело ответа может быть пустым JSON‑объектом {} либо содержать подтверждающее сообщение.",
+    "При получении HTTP POST запроса к эндпоинту /retrieve_cards сервер разбирает тело запроса как JSON.",
+    "Сервер проверяет, что в JSON присутствует обязательное поле «phone_numbers», которое должно быть массивом строк; при отсутствии поля, неверном типе или некорректном JSON возвращает ответ с HTTP‑статусом 400 и описанием ошибки.",
+    "После успешной валидации сервер ищет в хранилище все номера кредитных карт, связанные со всеми указанными в массиве «phone_numbers» телефонами (операция пересечения наборов).",
+    "Если найдены карты, сервер формирует JSON‑объект с полем «card_numbers», содержащим массив найденных номеров карт, и возвращает ответ с HTTP‑статусом 200.",
+    "Если по запрошенным телефонным номерам не найдено ни одной связанной карты, сервер возвращает ответ с HTTP‑статусом 404 и сообщением о том, что совпадающих карт не найдено.",
+    "Во всех случаях, когда сервер возвращает JSON‑тело, он устанавливает заголовок Content‑Type: application/json."
+  ],
+  "non_functional_requirements": [
+    "Все сообщения и тексты, возвращаемые API, должны быть на русском языке.",
+    "При возникновении ошибок сервер обязан возвращать ответ в формате JSON с заголовком Content‑Type: application/json.",
+    "При внутренних ошибках сервер возвращает соответствующий HTTP‑статус 5xx и JSON‑тело, содержащее поле \"error\"; обработка последующих запросов продолжается.",
+    "Сервер никогда не завершается из‑за ошибочного клиентского запроса; при некорректном JSON возвращается корректный JSON‑ответ с кодом 400 и заголовком Content‑Type: application/json.",
+    "Ответы API должны быть детерминированы: одинаковый набор корректных входных данных приводит к одинаковому статусу и телу ответа (идемпотентность, где применимо).",
+    "Сервер обязан корректно обрабатывать конкурентные запросы, обеспечивая целостность хранилища при одновременных операциях записи.",
+    "Все входные данные проверяются на соответствие требованиям; при обнаружении некорректных данных возвращается HTTP‑статус 400 с описанием ошибки в JSON‑теле."
+  ]
+}

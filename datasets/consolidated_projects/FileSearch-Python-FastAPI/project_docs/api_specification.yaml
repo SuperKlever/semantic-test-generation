@@ -1,0 +1,41 @@
+openapi: 3.0.3
+info:
+  title: FileSearch
+  description: An API for checking if a file with given content or name exists on the server
+  version: 1.0.11
+paths:
+  /search:
+    post:
+      summary: Retreive a list of files from the server that contain the specified content or match the filename.
+      description: The server stores files in the /data directory. This endpoint will return a list of complete paths to files in data that contain the specified content or start. It is possible to specify a relative path in search_dir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                search_content:
+                  type: string | null
+                  example: Hello World
+                search_filename:
+                  type: string | null
+                  example: file.txt
+                search_dir:
+                  type: string | null
+                  example: /songs
+      responses:
+        '200':
+          description: List of files that contain the specified content or match the filename.
+          content:
+            application/json:
+                schema:
+                    type: object
+                    properties:
+                        files:
+                            type: array
+                            items:
+                                type: string
+                            example: ["/data/files/file1.txt", "/data/songs/song.mp3"]
+        '400':
+          description: Invalid input

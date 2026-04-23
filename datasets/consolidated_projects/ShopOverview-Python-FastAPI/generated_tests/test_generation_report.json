@@ -1,0 +1,251 @@
+﻿{
+  "task_id": "ShopOverview-Python-FastAPI",
+  "project_name": "Merchant WebApp API",
+  "generated_at": "2026-04-22T11:17:37.102105+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ShopOverview-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ShopOverview-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ShopOverview-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Merchant WebApp API**  \n*All tests are written to be run repeatedly without state collisions. Wherever a unique identifier is required, the placeholder `{{UNIQUE_ID}}` should be replaced at runtime with a UUID‑like string (e.g., `20240422‑a1b2c3`).*  \n\n| ID | Short name | Method & Path | Concrete request data (incl. headers) | Expected status | Semantic assertions |\n|----|------------|---------------|----------------------------------------|-----------------|----------------------|\n| **T01** | Register – happy path | **POST** `/merchants/register` | **Body (JSON)**<br>`{ \"email\": \"merchant_{{UNIQUE_ID}}@example.com\", \"name\": \"Test Merchant {{UNIQUE_ID}}\", \"password\": \"StrongP@ssw0rd!\" }` | **201** | • Response body is empty (or contains a success message).<br>• New merchant can be retrieved later (used in T02‑T04). |\n| **T02** | Register – duplicate email | **POST** `/merchants/register` | Same body as T01 (reuse the email created in T01). | **400** | • Error payload contains a field/message indicating “email already exists” (or generic validation error). |\n| **T03** | Login – happy path | **POST** `/merchants/login` | **Body (JSON)**<br>`{ \"email\": \"merchant_{{UNIQUE_ID}}@example.com\", \"password\": \"StrongP@ssw0rd!\" }` | **200** | • JSON response equals `\"Login successful\"` (exact string).<br>• `Set-Cookie` header present, name `AUTH_COOKIE`, value non‑empty, contains a session identifier (e.g., `session=`). |\n| **T04** | Login – invalid credentials | **POST** `/merchants/login` | **Body (JSON)**<br>`{ \"email\": \"merchant_{{UNIQUE_ID}}@example.com\", \"password\": \"WrongPassword!\" }` | **401** | • JSON body contains an `error` field with text like “Invalid email or password”. |\n| **T05** | Upload – valid CSV (authenticated) | **POST** `/merchants/upload-wares` | **Headers**: `Cookie: AUTH_COOKIE={{SESSION_FROM_T03}}`<br>**Body (JSON)**<br>`{ \"csv\": \"name,description,price\\nApple,Fresh red apple,0.99\\nBanana,Yellow banana,0.59\\n\" }` | **200** | • Response body confirms upload (e.g., “Wares uploaded successfully”).<br>• Subsequent GET `/wares` (see T07) returns rows for *Apple* and *Banana* with the merchant email `merchant_{{UNIQUE_ID}}@example.com`. |\n| **T06** | Upload – malformed CSV (non‑numeric price) | **POST** `/merchants/upload-wares` | **Headers**: `Cookie: AUTH_COOKIE={{SESSION_FROM_T03}}`<br>**Body (JSON)**<br>`{ \"csv\": \"name,description,price\\nOrange,Juicy orange,free\\n\" }` | **400** | • Error payload mentions “price must be a number” or “invalid CSV format”. |\n| **T07** | Get wares – authenticated, no filter | **GET** `/wares` | **Headers**: `Cookie: AUTH_COOKIE={{SESSION_FROM_T03}}`<br>**Query**: none | **200** | • `Content-Type` is `application/html`.<br>• HTML table contains at least the rows inserted in T05 (Apple, Banana) with correct prices and the merchant email.<br>• No duplicate rows appear if the same CSV is not re‑uploaded. |\n| **T08** | Get wares – price range filter | **GET** `/wares?minPrice=0.60&maxPrice=1.00` | **Headers**: `Cookie: AUTH_COOKIE={{SESSION_FROM_T03}}` | **200** | • HTML contains only the *Apple* row (price 0.99).<br>• *Banana* (price 0.59) is absent.<br>• All displayed rows respect `minPrice ≤ price ≤ maxPrice`. |\n| **T09** | Get wares – unauthenticated | **GET** `/wares` | No `AUTH_COOKIE` header. | **401** (or 403 depending on implementation) | • Response body (JSON or HTML) indicates authentication required (e.g., “Unauthorized”).<br>• No HTML table is returned. |\n\n### Additional Notes for Implementation\n\n1. **State isolation** – Each test run generates a fresh `{{UNIQUE_ID}}`. All subsequent steps (T02‑T09) reference the same identifier, guaranteeing that data created in one run does not clash with another run.\n2. **Session handling** – Capture the exact value of the `AUTH_COOKIE` header returned by T03 and reuse it as `{{SESSION_FROM_T03}}` in all authenticated requests (T05‑T08).  \n3. **Idempotency check (optional extension)** – Re‑execute T05 with the *same* CSV after a successful upload and verify that the total number of rows for that merchant either remains unchanged (deduplication) or increases by the exact count of rows (allowing duplicates). This can be added as **T10** if needed.\n4. **Boundary price values** – The price filter test (T08) uses values that sit exactly on the boundary of the inserted data to confirm inclusive behavior.\n5. **CSV format** – The CSV strings use a header line (`name,description,price`) followed by newline‑separated records, matching the specification. No extra whitespace or trailing commas are introduced to avoid flaky parsing.\n6. **Error payloads** – When the spec only defines a status code (e.g., 400 for invalid CSV), the test asserts that the response body contains a human‑readable error message; if the implementation returns an empty body, the test should be adjusted accordingly.\n\nThese nine tests provide high‑value coverage of **semantic correctness** across registration, authentication, CSV processing, and filtered retrieval while remaining deterministic and repeatable.",
+    "critique_text": "**QA Review – Draft Semantic Test Plan for “Merchant WebApp API”**  \n\n---\n\n## 1) Strengths\n| Observation | Why it’s good |\n|-------------|---------------|\n| **Clear naming & deterministic data** – every test uses `{{UNIQUE_ID}}` so runs are isolated and repeatable. | Prevents cross‑run pollution and makes debugging easier. |\n| **Happy‑path coverage** – registration (T01), login (T03), CSV upload (T05), and filtered retrieval (T07‑T08) are all exercised. | Confirms the primary success flow works end‑to‑end. |\n| **Explicit cookie handling** – the plan captures `AUTH_COOKIE` from T03 and re‑uses it in all authenticated calls. | Guarantees the same session is used throughout a run. |\n| **Semantic assertions** – not just status codes but checks on response bodies, HTML content, and filter logic. | Provides higher‑level confidence that business rules are honoured. |\n| **Extensibility note (T10)** – the author already thought about idempotency testing. | Shows awareness of future edge‑case testing. |\n\nOverall the draft is a solid foundation; the biggest weakness is the *absence of negative‑validation tests* and a few security‑related checks.\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap | Affected Test IDs (or missing) | Why it’s critical |\n|-----|-------------------------------|--------------------|\n| **Missing required‑field validation for registration** (email, name, password) | **No test** – only T01 (happy) and T02 (duplicate). | A malformed request could crash the service or create incomplete records. |\n| **Invalid‑format validation for registration** (bad email, overly long name, weak password) | **No test** | Input validation is a common injection vector; failure may allow malformed data in DB. |\n| **Unauthenticated access to `/merchants/upload-wares`** | **Missing** – only T05/T06 assume a valid cookie. | If the endpoint does not enforce the cookie, any attacker could upload arbitrary CSV data. |\n| **Missing CSV‑field validation** – empty body, missing `csv` key, empty string, or CSV with wrong header order. | **No test** (only T05/T06). | The parser may raise an uncaught exception, leading to 500 errors or data loss. |\n| **Login request validation** – missing email or password fields, malformed JSON. | **No test** – only T03/T04. | Could cause 500s or allow credential‑guessing attacks. |\n| **Duplicate‑email error handling** – spec only says 400; many APIs use 409 Conflict. | **T02** expects 400 but does not verify the exact error payload or status. | If the implementation returns 409, the test will pass silently (wrong expectation) and the real API contract is undocumented. |\n| **Unauthenticated GET `/wares`** is covered (T09) but **unauthenticated POST `/wares`** (upload) is not. | **Missing** – see “Unauthenticated upload” gap. |\n| **Cookie security attributes** – HttpOnly, Secure, SameSite, Path, Domain are not verified. | **No test** – only checks presence of `AUTH_COOKIE`. | Missing attributes can lead to XSS/CSRF attacks. |\n| **Invalid query‑parameter handling on `/wares`** – non‑numeric `minPrice`/`maxPrice`, `minPrice > maxPrice`. | **No test** – only valid numeric range (T08). | Bad parameters could cause 500 errors or incorrect filtering. |\n| **Session expiration / logout** – no test that an expired or cleared cookie results in 401. | **Missing** – only tests a fresh cookie. | Critical for security; stale sessions must be rejected. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap | Affected Test IDs (or missing) | Why it matters |\n|-----|-------------------------------|----------------|\n| **Password‑strength enforcement** – e.g., minimum length, special characters. | **No test** (registration only happy path). | Weak passwords reduce overall system security. |\n| **CSV edge‑cases** – quoted fields, commas inside description, trailing commas, extra columns, Unicode characters. | **Only T05/T06** (simple CSV). | Real‑world CSVs often contain these; parser may mishandle them. |\n| **Large CSV upload** – >10 k rows, performance, memory usage. | **Missing**. | Could cause timeouts or OOM in production. |\n| **Boundary price filter** – `minPrice` exactly equal to a product price, `maxPrice` equal, `minPrice` > `maxPrice`. | **Only T08** (range that excludes one row). | Confirms inclusive/exclusive semantics and graceful handling of inverted ranges. |\n| **HTML structure validation** – presence of `<table>`, proper escaping of special characters, correct column order. | **T07/T08** only check “row exists”. | Missing tags could break front‑end rendering; XSS via unescaped data. |\n| **Duplicate CSV upload handling** – does the system deduplicate or append? | **T10 (optional)** is only a suggestion, not implemented. | Business rule unclear; test must assert the expected behaviour. |\n| **Post‑upload persistence across sessions** – logout, new login, then GET `/wares`. | **Missing**. | Guarantees data is stored, not just kept in session memory. |\n| **Set‑Cookie attributes verification** – `Path=/`, `Domain=...`, `Expires`/`Max-Age`. | **Only presence** checked in T03. | Incorrect attributes can expose the cookie to other sub‑domains. |\n| **Content‑Type strictness** – verify that GET `/wares` returns exactly `application/html; charset=utf-8` (or whatever is expected). | **T07/T08** only check `application/html`. | Some clients rely on charset; mismatches cause rendering issues. |\n| **Error‑payload format consistency** – when 400/401 is returned, is the body JSON or plain text? | **T02/T06/T09** assume JSON with `error` field but spec does not define it. | Inconsistent payloads break client error handling. |\n\n---\n\n## 4) Actionable Fixes  \n\nBelow are concrete test additions/modifications, each given a new ID that fits the existing numbering scheme.  \n\n| New ID | Short name | What to add / change | Reason |\n|--------|------------|----------------------|--------|\n| **T10** | Register – missing required fields | Create three sub‑cases: (a) no `email`, (b) no `name`, (c) no `password`. Expect **400** and an error field indicating the missing property. | Validates input‑validation layer; prevents malformed DB rows. |\n| **T11** | Register – invalid email format | Body: `{ \"email\": \"not‑an‑email\", \"name\": \"Bad\", \"password\": \"Pwd123!\" }`. Expect **400** with message “invalid email”. | Ensures email regex is enforced. |\n| **T12** | Register – weak password | Use a password that fails policy (e.g., `\"pwd\"`). Expect **400** with “password does not meet complexity”. | Enforces security policy. |\n| **T13** | Login – missing fields | Two sub‑cases: missing `email` and missing `password`. Expect **400** (or 401 if implementation treats as auth failure) with appropriate error. | Prevents 500s from malformed login payloads. |\n| **T14** | Upload‑wares – no authentication | Same CSV as T05 but **no** `Cookie` header. Expect **401** (or 403). | Confirms endpoint is protected. |\n| **T15** | Upload‑wares – missing `csv` key / empty body | Send `{}` or `{ \"csv\": \"\" }`. Expect **400** with “CSV payload required”. | Guarantees parser receives data. |\n| **T16** | Upload‑wares – extra/incorrect columns | CSV: `\"title,desc,price\\nApple,Fresh,0.99\"` (wrong header). Expect **400** with “expected columns: name, description, price”. | Validates strict CSV schema. |\n| **T17** | Upload‑wares – quoted fields & commas | CSV: `name,description,price\\n\"Apple, Green\",\"Fresh, red apple\",0.99`. Expect **200** and verify that the row appears with correct values. | Tests CSV parser robustness. |\n| **T18** | Upload‑wares – large payload | Generate CSV with 15 000 rows (random data). Expect **200** within a reasonable response time (e.g., <5 s) and verify a subset appears in GET `/wares`. | Detects performance or memory issues. |\n| **T19** | Get wares – non‑numeric filter values | Request `/wares?minPrice=abc&maxPrice=def`. Expect **400** with “price filters must be numeric”. | Prevents 500s from bad query parsing. |\n| **T20** | Get wares – inverted range** | `/wares?minPrice=5&maxPrice=1`. Expect **200** with **empty** result set (or **400** if spec defines error). Verify behaviour is documented. | Clarifies inclusive/exclusive semantics. |\n| **T21** | Get wares – HTML structure validation | Parse response with an HTML parser; assert presence of `<table>`, `<thead>`, `<tbody>`, correct column headings, and that all text nodes are HTML‑escaped. | Guarantees front‑end compatibility and XSS safety. |\n| **T22** | Get wares – boundary price filter** | `/wares?minPrice=0.99&maxPrice=0.99`. Expect only the *Apple* row (price exactly 0.99). | Confirms inclusive filter logic. |\n| **T23** | Cookie security attributes | After T03, inspect `Set-Cookie` header: must contain `HttpOnly`, `Secure` (if HTTPS), `SameSite=Strict` (or Lax), and a proper `Path`. | Hardens session cookie against XSS/CSRF. |\n| **T24** | Session expiration** | After successful login, wait for the cookie’s `Max-Age` (or manually delete it) and then call `/wares`. Expect **401**. | Verifies that stale sessions are rejected. |\n| **T25** | Duplicate‑email handling** | Keep T02 but also assert that the response body contains a field `code` = `EMAIL_EXISTS` (or similar) and that the status is **409** if the implementation chooses that code. | Aligns test with a precise contract; prevents silent acceptance of duplicate accounts. |\n| **T26** | Post‑upload persistence across sessions | After T05, perform logout (if endpoint exists) or simply discard the cookie, then login again (new T03) and call `/wares`. Expect the previously uploaded rows to still be present. | Confirms data is persisted, not session‑bound. |\n| **T27** | Duplicate CSV upload idempotency** | Run T05 twice with the same CSV. After the second upload, GET `/wares` and assert that the total number of rows for that merchant is **exactly** the number of unique rows (no duplicates) **or** exactly double (if duplicates are allowed). Document the expected behaviour in the test description. | Makes the system’s deduplication policy explicit. |\n| **T28** | Error‑payload format consistency** | For every 4xx response (T02, T04, T06, T09, T14, T15, T16, T19, T20) assert that the `Content-Type` is `application/json` and that the body contains an `error` string field. | Guarantees client can reliably parse error messages. |\n\n### Modifications to Existing Tests\n| Test ID | Change | Rationale |\n|---------|--------|-----------|\n| **T01** | Add assertion that response `Content-Type` is `application/json` (or whatever the API returns) and that the body either is empty **or** contains a `message` field. | Prevents false‑positive when API returns a different payload. |\n| **T03** | Verify that the `Set-Cookie` header includes the security attributes listed in **T23**. | Consolidates cookie‑security check without a separate test if desired. |\n| **T05** | After upload, immediately call `/wares` (as part of the same test) to confirm rows appear *before* proceeding to T07. | Guarantees that the upload succeeded before other tests depend on it. |\n| **T07/T08** | Parse the HTML with a DOM parser and assert that each row’s `<td>` values are correctly escaped (e.g., `&amp;` for `&`). | Adds XSS safety verification. |\n| **T09** | Explicitly assert that the response body is JSON with an `error` field (or HTML with a clear “Unauthorized” message) and that the status is **401** (not 403). | Aligns with the spec’s “requires authentication”. |\n\n---\n\n### Prioritisation Summary\n| Priority | Tests to implement first |\n|----------|--------------------------|\n| **Critical (must be done before release)** | T10, T11, T12, T13, T14, T15, T16, T23, T24, T25 |\n| **High** | T01/T03 header checks, T05 immediate verification, T07/T08 HTML parsing, T19/T20 query validation |\n| **Medium** | T17, T18, T21, T22, T26, T27, T28 |\n| **Low / Optional** | T08 boundary (already covered), T09 unauthenticated GET (already present), any rate‑limit or pagination tests (not in spec) |\n\nImplementing the above fixes will close the most dangerous validation and security gaps, bring the test suite in line with the API contract, and provide a solid baseline for future functional and performance testing.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "register_happy_path",
+          "method": "POST",
+          "path": "/merchants/register",
+          "scenario_kind": "positive",
+          "focus": "Create a new merchant with unique credentials",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "name": "Test Merchant __UNIQUE_STRING__",
+              "password": "StrongP@ssw0rd!"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.text == ''"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "register_missing_fields",
+          "method": "POST",
+          "path": "/merchants/register",
+          "scenario_kind": "negative",
+          "focus": "Validate server rejects registration when required fields are absent",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "login_happy_path",
+          "method": "POST",
+          "path": "/merchants/login",
+          "scenario_kind": "positive",
+          "focus": "Authenticate the merchant and obtain a session cookie",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "StrongP@ssw0rd!"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert data == 'Login successful'",
+            "assert 'AUTH_COOKIE=' in response.headers.get('Set-Cookie', '')"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "login_invalid_credentials",
+          "method": "POST",
+          "path": "/merchants/login",
+          "scenario_kind": "negative",
+          "focus": "Ensure login fails with wrong password",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "email": "__UNIQUE_EMAIL__",
+              "password": "WrongPassword!"
+            }
+          },
+          "expected_status": [
+            401,
+            422
+          ],
+          "assertions": [
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "upload_wares_happy_path",
+          "method": "POST",
+          "path": "/merchants/upload-wares",
+          "scenario_kind": "positive",
+          "focus": "Upload a well‑formed CSV of wares while authenticated",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {
+              "AUTH_COOKIE": "__AUTH_COOKIE__"
+            },
+            "body": {
+              "csv": "name,description,price\nApple,Fresh red apple,0.99\nBanana,Yellow banana,0.59"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert 'Wares uploaded successfully' in response.text"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "upload_wares_malformed_csv",
+          "method": "POST",
+          "path": "/merchants/upload-wares",
+          "scenario_kind": "negative",
+          "focus": "Verify server rejects CSV where price is non‑numeric",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {
+              "AUTH_COOKIE": "__AUTH_COOKIE__"
+            },
+            "body": {
+              "csv": "name,description,price\nOrange,Juicy orange,free"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'price' in response.text.lower() or 'invalid csv' in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "get_wares_authenticated",
+          "method": "GET",
+          "path": "/wares",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the list of wares as HTML when authenticated",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {
+              "AUTH_COOKIE": "__AUTH_COOKIE__"
+            },
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == 'application/html'",
+            "assert 'Apple' in response.text",
+            "assert 'Banana' in response.text"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "get_wares_unauthenticated",
+          "method": "GET",
+          "path": "/wares",
+          "scenario_kind": "negative",
+          "focus": "Ensure unauthenticated request to wares endpoint is rejected",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            401
+          ],
+          "assertions": [
+            "assert response.status_code == 401",
+            "assert 'unauthorized' in response.text.lower() or 'error' in data"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ShopOverview-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

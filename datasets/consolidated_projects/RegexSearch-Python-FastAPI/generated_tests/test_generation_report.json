@@ -1,0 +1,254 @@
+﻿{
+  "task_id": "RegexSearch-Python-FastAPI",
+  "project_name": "File Search API",
+  "generated_at": "2026-04-22T11:11:09.673304+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\RegexSearch-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\RegexSearch-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\RegexSearch-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**File Search API – Semantic Test Plan**  \n*Target: FastAPI service implementing GET /search*  \n\n| ID | Test Name | Method & Path | Request (query / headers) | Expected HTTP(s) | Semantic Assertions |\n|----|-----------|---------------|---------------------------|------------------|----------------------|\n| **T01** | Happy‑Path – single‑file non‑recursive match | GET `/search` | `regex=quick\\s+brown`<br>`directory=tests/{uid}`<br>`recursive=false` | 200 | • Response JSON contains `files` array of length 1.<br>• The sole element equals `sample.txt` (relative to the supplied directory).<br>• File content `\"The quick brown fox\"` indeed matches the regex.<br>• No extra paths are returned. |\n| **T02** | Happy‑Path – recursive match across sub‑folders | GET `/search` | `regex=hello\\s+world`<br>`directory=tests/{uid}`<br>`recursive=true` | 200 | • `files` array contains **exactly** three entries: `a.txt`, `sub/b.txt`, `sub/nested/c.txt` (order‑agnostic).<br>• Each listed file’s content includes the phrase “hello world”.<br>• No file outside the tree is present. |\n| **T03** | No‑match scenario (empty result) | GET `/search` | `regex=doesnotexist123`<br>`directory=tests/{uid}` | 200 | • `files` is an empty array (`len == 0`).<br>• Status is still 200 – the API correctly distinguishes “no results” from an error. |\n| **T04** | Invalid regex syntax → 400 | GET `/search` | `regex=*(unclosed[`<br>`directory=tests/{uid}` | 400 | • Response JSON contains an `error` field.<br>• Error message mentions “invalid regex” or “malformed pattern”. |\n| **T05** | Missing required `regex` parameter → 400 | GET `/search` | `directory=tests/{uid}` | 400 | • `error` field present.<br>• Message indicates that `regex` is required. |\n| **T06** | Non‑existent directory → 400 | GET `/search` | `regex=foo`<br>`directory=tests/{uid}/nonexistent` | 400 | • `error` field present.<br>• Message mentions “directory not found” or “inaccessible”. |\n| **T07** | Directory traversal protection → 400 | GET `/search` | `regex=foo`<br>`directory=../outside_root` | 400 | • `error` field present.<br>• Message indicates “invalid directory path” or “outside allowed root”. |\n| **T08** | Boolean handling – `recursive` omitted (defaults to false) | GET `/search` | `regex=quick`<br>`directory=tests/{uid}` | 200 | • Same result set as T01 (only `sample.txt`).<br>• Confirms default behaviour when `recursive` is not supplied. |\n| **T09** | Boolean handling – `recursive` supplied as string `\"true\"` | GET `/search` | `regex=hello`<br>`directory=tests/{uid}`<br>`recursive=true` (string) | 200 | • Result set matches T02 (recursive search).<br>• Demonstrates tolerant parsing of boolean query values. |\n| **T10** | Large file handling – match in >5 MB file | GET `/search` | `regex=UNIQUE_MARKER_12345`<br>`directory=tests/{uid}`<br>`recursive=false` | 200 | • `files` array contains exactly one entry: `big.txt`.<br>• The file size >5 MB (created in test setup).<br>• Content includes the unique marker, confirming the search scans large files without truncation or memory errors. |\n\n### Test Data & Isolation Strategy\n*All tests use a **unique identifier** (`{uid}`) generated at runtime (e.g., UUID4).*  \nFor each test run:\n\n1. **Create a temporary root** `tests/{uid}` under the server’s configured file‑root.  \n2. Populate it with the exact files required by the test (see below).  \n3. After the test, delete the whole `tests/{uid}` directory to avoid state leakage.\n\n#### Sample File Layout per UID\n```\ntests/{uid}/\n├─ sample.txt                → \"The quick brown fox\"\n├─ a.txt                     → \"hello world\"\n├─ sub/\n│   ├─ b.txt                 → \"greetings hello world again\"\n│   └─ nested/\n│       └─ c.txt             → \"hello world in deep folder\"\n├─ big.txt                   → (5+ MB of random text) + \"UNIQUE_MARKER_12345\"\n```\n\n*Only the files needed for a particular test are created; unused files are omitted to keep the environment minimal.*\n\n### Execution Notes\n- **Idempotency**: All GET requests are read‑only; repeating a test with the same `{uid}` yields identical results, confirming deterministic behaviour.  \n- **Semantic focus**: Assertions verify *meaningful* outcomes (correct matches, proper error messages) rather than merely status codes.  \n- **No flaky payloads**: Regex patterns and file contents are deterministic; large file is generated with a fixed marker to guarantee a match.  \n- **Coverage**: The suite exercises happy paths, edge cases (empty results), input validation, security (path traversal), boolean parsing, and performance‑related behaviour.  \n\n---  \n*End of Test Plan.*",
+    "critique_text": "**File Search API – Test‑Plan Review**\n\nBelow is a concise QA‑style critique.  \nAll observations are tied to the existing test IDs (T01‑T10) so you can see exactly where the gaps lie and how to plug them.\n\n---\n\n## 1) Strengths\n| What works well | Why it matters |\n|-----------------|----------------|\n| **Clear semantic assertions** – each test states *what* must be true (e.g., exact file list, error‑message wording). | Guarantees that the API does the right thing, not just returns the right status. |\n| **Isolation via `{uid}`** – temporary root per run, deterministic file layout, clean‑up step. | Prevents cross‑test contamination and makes the suite repeatable on CI. |\n| **Coverage of the main happy‑paths** – single‑file, recursive, empty result, default boolean handling. | Confirms core functionality before moving to edge cases. |\n| **Input‑validation tests** – malformed regex, missing required param, non‑existent directory, path‑traversal. | Early detection of 400‑level bugs. |\n| **Large‑file test (T10)** – verifies that the search does not truncate or OOM on >5 MB files. | Addresses a common performance pitfall. |\n| **Explicit “semantic focus” note** – the plan deliberately looks beyond status codes. | Aligns with modern contract‑testing practices. |\n\nOverall the plan is well‑structured, readable, and ready to be automated.\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap | Impact (why it’s high) | Affected test IDs / missing |\n|-----|-----------------------|-----------------------------|\n| **Missing test for omitted `directory`** – the OpenAPI spec marks `directory` as *optional* (default root). The plan never calls `/search` without it. | If the server defaults to the wrong path or throws 500, the whole service is unusable for callers that rely on the default. | **Add T11** – “Default directory (no `directory` param) → 200, files relative to server root”. |\n| **No 500‑error validation** – internal‑error paths (e.g., I/O exception, permission error, unexpected crash) are not exercised. | 500s are often silent in logs; without a test you may ship code that crashes on edge cases (e.g., unreadable file). | **Add T12** – simulate a permission‑denied file or inject an exception via a mock to force 500, verify JSON error shape. |\n| **File‑permission / access‑denied scenario** – not covered. | A real filesystem may contain files the process cannot read; the API should return a controlled error (400/403) rather than 500. | **Add T13** – create a file with `chmod 000` and request a search that would match it; expect 400 with appropriate message. |\n| **Binary / non‑text file handling** – the spec says “match against file content”, but binary files could cause decoding errors. | If the service reads binary data as UTF‑8, it may raise UnicodeDecodeError → 500. | **Add T14** – place a small binary file (e.g., PNG) that contains the regex byte pattern; assert that it is either ignored safely or reported with a clear error. |\n| **Unicode / multi‑byte regex support** – no test for non‑ASCII characters or multi‑line patterns. | Internationalised environments will break if regex engine is limited to ASCII. | **Add T15** – use a UTF‑8 file containing “привет мир” and regex `привет\\s+мир`; expect a match. |\n| **Path‑traversal with URL‑encoded payloads** – only plain `../outside_root` is tested. | Attackers can bypass naïve checks using `%2e%2e%2f` or double‑encoding. | **Add T16** – send `directory=%2e%2e%2foutside_root`; expect 400. |\n| **Extremely long / complex regex (DoS)** – no test for regex‑engine blow‑up. | A maliciously long pattern could exhaust CPU/memory, leading to denial‑of‑service. | **Add T17** – send a regex with catastrophic backtracking (e.g., `(a+)+b` on a large file) and verify the service returns 400 or times out gracefully. |\n| **Concurrent request handling** – no load or race‑condition test. | In production the API will be hit by many clients; race conditions on temporary directories could surface. | **Add T18** – fire 20 parallel `/search` calls against different `{uid}` roots; assert all succeed and no cross‑talk. |\n| **Response‑header validation** – Content‑Type, Cache‑Control, etc., are never asserted. | Clients may mis‑interpret payloads if headers are wrong; some proxies enforce strict MIME types. | **Add T19** – verify `Content-Type: application/json` and that no unexpected headers are present. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap | Why it matters (medium) | Suggested test IDs |\n|-----|------------------------|--------------------|\n| **Invalid boolean values for `recursive`** – only `\"true\"` string is tested. | Real clients may send `\"yes\"`, `\"1\"`, `\"false\"` (string) or omit the param. The server should reject or coerce consistently. | **T20** – `recursive=maybe` → 400. |\n| **Empty string for `directory`** – not covered. | Some SDKs may send `directory=`; the server must treat it as root or error, not as a literal empty folder. | **T21** – `directory=` → 200 (root) or 400 (depending on spec). |\n| **Special characters in query values** – spaces, `+`, `&`, `#` inside regex. | URL‑encoding bugs can corrupt the pattern, leading to false negatives or 400. | **T22** – regex=`hello%20world%21` (contains space and exclamation) → match. |\n| **Large directory tree (thousands of files)** – only a handful of files are used. | Performance may degrade dramatically with many entries; pagination isn’t defined but the API should still return within reasonable time. | **T23** – generate 5 000 small files, search a common pattern, assert response time < 2 s. |\n| **Schema‑strictness** – tests never verify that the JSON response contains *only* the declared fields. | Extra fields may leak internal data. | **T24** – JSON schema validation against the OpenAPI definition. |\n| **Case‑sensitivity flag** – not mentioned in spec, but many regex engines are case‑sensitive by default. | Clients may expect case‑insensitive matching. | **T25** – regex=`HELLO` on lower‑case file → expect 0 results (or document behavior). |\n| **Symlink loops / circular directories** – not exercised. | If the server follows symlinks blindly, it could recurse infinitely. | **T26** – create a symlink that points to its parent; request recursive search → 400 or safe termination. |\n| **Missing `Accept` header handling** – API always returns JSON, but a client could request XML. | The server should either ignore unsupported `Accept` values or return 406. | **T27** – `Accept: application/xml` → 406 or default to JSON. |\n| **Rate‑limit / throttling** – not part of spec but many production gateways enforce it. | Unexpected 429 responses could break client retry logic. | **T28** – fire > 100 requests quickly, verify graceful handling (either 200 or 429 with proper body). |\n\n---\n\n## 4) Actionable Fixes  \n\n| Fix # | What to do | Where to add / modify |\n|-------|------------|----------------------|\n| **F1** | Add a **default‑directory** test (T11). Use `/search?regex=foo` only. Expect 200 and files relative to the server’s configured root. | New row in the table after T10. |\n| **F2** | Add a **500‑error** test (T12). Mock the file‑reading function to raise an unexpected exception, or create a directory with a broken mount. Verify status 500 and JSON `{error}` shape. | New row; also update “Execution Notes” to mention mocking strategy. |\n| **F3** | Add **permission‑denied** test (T13). Create a file with `chmod 000` and a regex that would match it. Expect 400 (or 403) with clear message. | New row. |\n| **F4** | Add **binary‑file** test (T14). Place a small PNG containing the regex byte pattern. Assert that the API either safely ignores the file or returns a controlled error, never crashes. | New row. |\n| **F5** | Add **Unicode / multi‑line** test (T15). Use a UTF‑8 file with a newline and a regex containing `\\s+`. Verify match across line break if spec permits. | New row. |\n| **F6** | Add **URL‑encoded traversal** test (T16). Use `%2e%2e%2f` encoding. Expect 400. | New row. |\n| **F7** | Add **catastrophic‑backtracking** test (T17). Use a known pathological regex on a large file; expect 400 or a timeout response within a defined limit (e.g., 2 s). | New row; include performance timeout criteria. |\n| **F8** | Add **concurrency** test (T18). Spin up 20 parallel processes each with its own `{uid}`. Verify all responses are correct and no cross‑talk occurs. | New row; note need for thread‑safe temp‑dir creation. |\n| **F9** | Add **header validation** test (T19). Check `Content-Type: application/json` and absence of unexpected headers. | New row. |\n| **F10** | Add **invalid boolean** test (T20). `recursive=maybe` → 400. | New row. |\n| **F11** | Add **empty‑directory** test (T21). `directory=` → decide expected behavior (root or 400) and assert. | New row. |\n| **F12** | Add **special‑character regex** test (T22). Encode spaces, plus signs, etc., and verify correct matching. | New row. |\n| **F13** | Add **large‑tree performance** test (T23). Generate 5 k files, run a common regex, assert response time < 2 s (or whatever SLA). | New row. |\n| **F14** | Add **JSON schema validation** test (T24). Use an OpenAPI‑aware validator to ensure no extra fields. | New row. |\n| **F15** | Add **case‑sensitivity** test (T25). Clarify expected behavior in documentation and assert accordingly. | New row. |\n| **F16** | Add **symlink‑loop** test (T26). Create a symlink that points to its parent; request recursive search; expect safe termination (400 or limited depth). | New row. |\n| **F17** | Add **Accept‑header** test (T27). Send `Accept: application/xml`; expect 406 or JSON fallback with proper `Vary` header. | New row. |\n| **F18** | Add **rate‑limit** test (T28) if the service sits behind a gateway that enforces limits. Verify 429 with proper JSON error. | New row (optional, based on deployment). |\n| **F19** | Update **Test Data & Isolation** section to note that *binary* and *permission‑denied* files are also created when needed, and that the temporary root is always created with `chmod 700` to avoid accidental permission leaks. | Documentation. |\n| **F20** | Add a **test‑run checklist** (pre‑step: generate `{uid}`, post‑step: verify directory removal, capture logs for any 500s). | New “Execution Notes” bullet. |\n\n---\n\n### Quick Prioritisation (first 5 fixes)\n\n| Priority | Fix | Rationale |\n|----------|-----|-----------|\n| 1 | F1 (default directory) | Direct mismatch between spec (optional) and plan (always supplied). |\n| 2 | F2 (500‑error) | Guarantees the service fails gracefully under unexpected conditions. |\n| 3 | F3 (permission‑denied) | Real‑world file‑system edge case that can otherwise surface as 500. |\n| 4 | F4 (binary file) | Prevents crashes when non‑text files exist in the search tree. |\n| 5 | F6 (URL‑encoded traversal) | Strengthens security against a common bypass technique. |\n\nImplementing these fixes will elevate the test suite from “good coverage of happy paths” to a **robust, security‑aware, and production‑ready validation** set.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_single_file_non_recursive",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "Search a single matching file without recursion.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "quick\\s+brown",
+              "directory": "tests/__UNIQUE_UID__",
+              "recursive": false
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert 'files' in data",
+            "assert isinstance(data['files'], list)",
+            "assert len(data['files']) == 1",
+            "assert data['files'][0] == 'sample.txt'"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "happy_recursive_match",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "Search recursively and return all matching files.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "hello\\s+world",
+              "directory": "tests/__UNIQUE_UID__",
+              "recursive": true
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert set(data.get('files', [])) == {'a.txt', 'sub/b.txt', 'sub/nested/c.txt'}"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "happy_no_match_empty_result",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "Return an empty list when no files match the regex.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "doesnotexist123",
+              "directory": "tests/__UNIQUE_UID__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert data.get('files') == []"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "negative_invalid_regex",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Reject malformed regex with a 400 error.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "*(",
+              "directory": "tests/__UNIQUE_UID__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "negative_missing_regex",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Require the regex parameter and return 400 when omitted.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "directory": "tests/__UNIQUE_UID__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "happy_default_directory",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "Search using the server's default root when directory is omitted.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "quick\\s+brown"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert isinstance(data.get('files'), list)"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "negative_permission_denied_file",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Return 400 when a matching file cannot be read due to permissions.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "secret",
+              "directory": "tests/__UNIQUE_UID__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "negative_binary_file_handling",
+          "method": "GET",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "Ensure binary files do not cause crashes and are safely ignored.",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "regex": "binarypattern",
+              "directory": "tests/__UNIQUE_UID__"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200,
+            400
+          ],
+          "assertions": [
+            "assert content_type == 'application/json'",
+            "assert isinstance(data, dict)",
+            "assert isinstance(data.get('files'), list)",
+            "assert data['files'] == []"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\RegexSearch-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

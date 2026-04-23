@@ -1,0 +1,32 @@
+{
+  "project_task": "The server provides a simple shopping cart service API. Its purpose is to allow users to create shopping carts, add or remove items from them, and retrieve the contents of a cart. The server exposes three API endpoints, all of which are POST requests.\n\nThe first endpoint is \"/create_cart\", which allows users to create a new shopping cart. It does not require any parameters in the request body. Upon successful creation, it returns a JSON object containing a \"cart_id\", which is a string that uniquely identifies the created cart. The response status code for a successful operation is 201.\n\nThe second endpoint is \"/add_to_cart\", which enables users to add or remove items from an existing cart. The request body must include a JSON object with three required fields: \"cart_id\" (a string identifying the cart), \"item_id\" (an integer identifying the item), and \"count\" (an integer representing the number of items to add or remove, with negative values indicating removal). A successful operation returns a status code of 200, while an invalid request returns a 400 status code, and if the cart is not found, a 404 status code is returned.\n\nThe third endpoint is \"/retrieve_cart\", which allows users to retrieve all items in a specified cart. The request body must include a JSON object with a required \"cart_id\" field, which is a string identifying the cart. If the cart is found, the response includes a JSON object with an \"items\" field, which is an array of objects. Each object in the array contains \"item_id\" (an integer identifying the item) and \"count\" (an integer representing the count of the item in the cart). The response status code for a successful operation is 200, and if the cart is not found, a 404 status code is returned.",
+  "project_name": "Корзина покупок",
+  "project_goal": "Создать простой API сервиса корзины покупок, позволяющий пользователям быстро создавать корзины, добавлять и удалять товары, а также получать их содержимое, с целью улучшения удобства оформления заказов, снижения трудозатрат на интеграцию и повышения точности данных о корзинах для онлайн‑ритейлеров и их клиентов.",
+  "project_description": "Проект представляет собой API сервиса простых корзин покупок, цель которого — позволить пользователям создавать корзины, добавлять и удалять товары, а также получать содержимое корзины. Сервис предоставляет три POST‑эндпоинта: \"/create_cart\" для создания новой корзины, \"/add_to_cart\" для добавления или удаления товаров в существующей корзине и \"/retrieve_cart\" для получения списка товаров в указанной корзине.",
+  "functional_requirements": [
+    "При получении HTTP‑POST запроса к эндпоинту «/create_cart» без тела система должна распознать запрос как создание новой корзины.",
+    "Система должна сгенерировать уникальный идентификатор корзины (строка) и сохранить пустую корзину, связав её с этим идентификатором.",
+    "После успешного создания система должна вернуть клиенту JSON‑объект, содержащий поле «cart_id» со сгенерированным значением и установить HTTP‑статус 201.",
+    "Если запрос к «/create_cart» выполнен не методом POST, система должна вернуть статус 400.",
+    "При получении HTTP‑POST запроса к эндпоинту «/add_to_cart» система должна разобрать тело запроса как JSON и извлечь поля «cart_id» (строка), «item_id» (целое) и «count» (целое).",
+    "Система должна проверить, что все три поля присутствуют и имеют корректные типы; при нарушении – вернуть статус 400.",
+    "Система должна проверить существование корзины с указанным «cart_id»; если корзина не найдена – вернуть статус 404.",
+    "При положительном значении «count» система должна добавить указанный «item_id» в корзину или увеличить его количество на указанное значение.",
+    "При отрицательном значении «count» система должна уменьшить количество указанного «item_id» в корзине на абсолютное значение; если результат становится ≤ 0, элемент удаляется из корзины.",
+    "После успешного выполнения операции добавления/удаления система должна вернуть статус 200 без тела ответа.",
+    "При получении HTTP‑POST запроса к эндпоинту «/retrieve_cart» система должна разобрать тело как JSON и извлечь поле «cart_id» (строка).",
+    "Система должна проверить наличие и тип поля «cart_id»; при ошибке – вернуть статус 400.",
+    "Система должна проверить существование корзины с указанным «cart_id»; если корзина не найдена – вернуть статус 404.",
+    "При успешном поиске система должна собрать все позиции корзины и сформировать JSON‑объект с полем «items», представляющим массив объектов, каждый из которых содержит «item_id» (целое) и «count» (целое).",
+    "Система должна вернуть сформированный JSON‑объект клиенту с HTTP‑статусом 200."
+  ],
+  "non_functional_requirements": [
+    "Все сообщения пользователю, включая сообщения об ошибках, должны быть на русском языке и кодированы в UTF‑8.",
+    "Сервис должен работать по протоколу HTTP/1.1 и использовать только статус‑коды 200, 201, 400 и 404, указанные в функциональных требованиях.",
+    "При любой ошибке система должна вернуть один из перечисленных статус‑кодов (400 или 404) вместе с русскоязычным описанием причины и гарантировать отсутствие необработанных исключений.",
+    "При возникновении ошибки во время изменения корзины система должна обеспечить сохранность и консистентность данных (операция откатывается полностью).",
+    "Операции, изменяющие одну и ту же корзину, должны обрабатываться последовательно, чтобы результат был предсказуемым независимо от порядка поступления запросов.",
+    "Запросы к разным корзинам могут обрабатываться одновременно, но запросы к одной корзине должны быть сериализованы.",
+    "Сервис не должен завершаться с необработанным исключением; любые исключения должны логироваться и приводить к корректному HTTP‑ответу."
+  ]
+}

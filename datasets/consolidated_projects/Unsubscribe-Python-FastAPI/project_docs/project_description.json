@@ -1,0 +1,12 @@
+{
+  "task_id": "Unsubscribe-Python-FastAPI",
+  "env_id": "Python-FastAPI",
+  "short_description": "The server, named UnsubscribeApp, is designed to determine if a user has requested to be unsubscribed from a mailing list. It provides a single API endpoint called \"/decideUnsubscribe\". This endpoint is accessed via a POST request. The request requires a raw email from the user, which is expected to be a reply to a mailing list, as the request body. The email should be provided in plain text format with UTF-8 charset. The server processes this email and returns a decision in JSON format. The JSON response includes two fields: \"email\", which is a string representing the user's email address, and \"unsubscribe\", which is a boolean indicating whether the user should be unsubscribed. The example values for these fields are \"user@example.com\" for the email and \"True\" for the unsubscribe decision.",
+  "short_description_sources": {
+    "text_specification": "\nThe server, named UnsubscribeApp, is designed to determine if a user has requested to be unsubscribed from a mailing list. It provides a single API endpoint called \"/decideUnsubscribe\". This endpoint is accessed via a POST request. The request requires a raw email from the user, which is expected to be a reply to a mailing list, as the request body. The email should be provided in plain text format with UTF-8 charset. The server processes this email and returns a decision in JSON format. The JSON response includes two fields: \"email\", which is a string representing the user's email address, and \"unsubscribe\", which is a boolean indicating whether the user should be unsubscribed. The example values for these fields are \"user@example.com\" for the email and \"True\" for the unsubscribe decision.\n",
+    "scenario_instructions": ""
+  },
+  "extended_description": "Проект UnsubscribeApp — сервер, предназначенный для определения, хочет ли пользователь отписаться от рассылки. Предоставляет единственный API‑endpoint «/decideUnsubscribe», принимающий POST‑запрос с исходным письмом в формате plain‑text UTF‑8. В ответе возвращает JSON с полями email (строка) и unsubscribe (boolean), указывающими адрес пользователя и решение отписать его.",
+  "extended_description_source": "generated_specs_v2.project_description",
+  "generated_at": "2026-04-09T18:12:26.063434+00:00"
+}

@@ -1,0 +1,249 @@
+﻿{
+  "task_id": "ProfileCollection-Python-FastAPI",
+  "project_name": "Profile Collection",
+  "generated_at": "2026-04-22T11:00:10.854317+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ProfileCollection-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ProfileCollection-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ProfileCollection-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Profile Collection API (FastAPI)**  \n*All tests are written to be run repeatedly without state collisions – each uses a freshly‑generated, unique `username` (e.g., `testuser_{uuid4}`).*  \n\n| ID | Short name | Method & Path | Request data (concrete) | Expected status | Semantic assertions |\n|----|------------|---------------|--------------------------|-----------------|----------------------|\n| **T01** | **Add profile – happy path** | `POST /add_profile` | **multipart/form-data**<br>• `username` = `testuser_{uuid}`<br>• `profile_page` = `<html><body><h1>{username}</h1></body></html>`<br>• `profile_photo` = a **valid 1 KB PNG** (e.g., a tiny 1×1 transparent pixel) | `201 Created` | • Response body is empty (or contains a success message).<br>• The server stores the profile – subsequent `GET /profile/{username}` returns the exact HTML submitted.<br>• Subsequent `GET /profile-photo/{username}` returns a PNG whose **SHA‑256** matches the uploaded file. |\n| **T02** | **Add profile – duplicate username** | `POST /add_profile` (same payload as T01, same `username`) | Same multipart payload as T01 (re‑use the same `username`) | `403 Forbidden` | • No new profile is created; the original data from T01 remains unchanged.<br>• A second `GET /profile/{username}` still returns the HTML from T01, not a modified version. |\n| **T03** | **Retrieve existing profile HTML** | `GET /profile/{username}` | Path param `username` = value from T01 | `200 OK` | • `Content‑Type: text/html`.<br>• Body **exactly equals** the HTML string sent in T01 (whitespace preserved). |\n| **T04** | **Retrieve existing profile photo** | `GET /profile-photo/{username}` | Path param `username` = value from T01 | `200 OK` | • `Content‑Type: image/png`.<br>• Binary payload length equals the uploaded PNG size (1 KB).<br>• SHA‑256 of response matches SHA‑256 of the file sent in T01. |\n| **T05** | **Retrieve non‑existent profile HTML** | `GET /profile/{username}` | Path param `username` = `nonexistent_{uuid}` | `404 Not Found` | • Body contains a clear “profile not found” message (optional). |\n| **T06** | **Retrieve non‑existent profile photo** | `GET /profile-photo/{username}` | Path param `username` = `nonexistent_{uuid}` | `404 Not Found` | • Same semantic guarantee as T05 for photos. |\n| **T07** | **Add profile – missing required field** | `POST /add_profile` | **multipart/form-data**<br>• `username` = `testuser_{uuid}`<br>• `profile_page` = `<html>…</html>`<br>• **Omit** `profile_photo` | `400 Bad Request` | • Response includes a validation error indicating the missing `profile_photo` field.<br>• No profile is created; a subsequent `GET /profile/{username}` returns 404. |\n| **T08** | **Add profile – empty PNG file** | `POST /add_profile` | **multipart/form-data**<br>• `username` = `testuser_{uuid}`<br>• `profile_page` = `<html>Empty PNG test</html>`<br>• `profile_photo` = **0‑byte file** (empty) | `400 Bad Request` | • Server rejects zero‑byte images (validation error).<br>• No profile is persisted. |\n| **T09** | **Add profile – maximum‑reasonable username length** | `POST /add_profile` | **multipart/form-data**<br>• `username` = a **255‑character string** (`a` repeated 255 times) prefixed with `maxlen_` to stay unique.<br>• `profile_page` = `<html><body>Long username test</body></html>`<br>• `profile_photo` = valid 1 KB PNG | `201 Created` | • Profile is created successfully; subsequent `GET /profile/{username}` returns the HTML.<br>• Confirms the service accepts long identifiers without truncation. |\n| **T10** | **Idempotent GET – consistency across calls** | `GET /profile/{username}` (run twice) | Path param `username` = value from T01 | `200 OK` (both calls) | • Both responses have identical `Content‑Type` and **identical body bytes**.<br>• If the API provides an `ETag` or `Last‑Modified` header, the values are unchanged between calls. |\n\n### Execution Flow (stateful sequence)\n\n1. **T01** creates a fresh profile.  \n2. **T03** and **T04** verify that the created resources are retrievable and semantically correct.  \n3. **T02** attempts to create the same profile again, confirming proper duplicate handling.  \n4. **T05–T06** probe the “not‑found” semantics for both HTML and PNG endpoints.  \n5. **T07–T08** test validation of required fields and file integrity.  \n6. **T09** checks boundary handling of identifier length.  \n7. **T10** confirms that read‑only GET operations are deterministic and cache‑friendly.\n\n### Notes for Implementation\n\n- **Unique usernames**: generate with `uuid4()` or a timestamp‑based suffix (`testuser_20260422_123456`).  \n- **PNG payload**: embed a small base64‑encoded PNG (e.g., a 1×1 transparent pixel) and decode it at test runtime.  \n- **SHA‑256 checks**: compute on the client side after uploading and compare with the hash of the GET response.  \n- **Headers**: capture `Content-Type`, optional `ETag`, and any `Location` header returned on `201`.  \n- **Error messages**: when asserting `400` or `403`, verify that the JSON (or plain‑text) error body contains the expected field name or error code – this ensures semantic correctness beyond just the status code.  \n\nThis plan delivers **6‑10 high‑value, repeatable, semantically focused tests** covering happy paths, boundary conditions, invalid inputs, duplicate handling, and consistency of read operations.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **Clear, repeatable state handling** – every test generates a unique `username` (e.g., `testuser_{uuid4}`) so tests can be run in any order without cross‑contamination. | Guarantees CI stability and makes the suite idempotent. |\n| **Happy‑path coverage** – T01, T03, T04 verify that a profile can be created and that both the HTML and PNG are stored and retrieved exactly as submitted. | Confirms core functional requirements. |\n| **Boundary & duplicate handling** – T02 (duplicate username) and T09 (255‑char username) test important edge cases. | Prevents regressions around identifier length and uniqueness enforcement. |\n| **Negative validation** – T07 (missing `profile_photo`) and T08 (zero‑byte PNG) ensure the API rejects malformed input. | Guarantees that the service does not silently accept bad data. |\n| **Idempotent GET verification** – T10 checks that repeated reads are byte‑identical and that caching headers (ETag/Last‑Modified) are stable. | Supports client‑side caching and HTTP‑level correctness. |\n| **Explicit semantic assertions** – SHA‑256 checks, exact HTML string comparison, and content‑type verification give high confidence that the payload is not altered. | Goes beyond “status‑code only” testing. |\n\nOverall the plan is concise, well‑structured, and demonstrates a solid understanding of the API’s primary contract.\n\n---\n\n**2) High‑risk gaps** *(missing tests that could let serious defects slip into production)*  \n\n| Gap | Impact | Affected test IDs (or lack thereof) |\n|-----|--------|--------------------------------------|\n| **Missing required‑field validation for `username`** – there is no test that omits the `username` part of the multipart payload. | If the server accepts a profile without a username, data integrity is broken and later look‑ups will fail. | **No test** (add a new test). |\n| **File‑type validation** – the spec says `profile_photo` is a PNG, but there is no test that sends a non‑PNG file (e.g., a JPEG with a `.png` name) or a corrupted PNG. | Could allow malicious binaries, break downstream image processing, or cause security issues. | **No test**. |\n| **Maximum‑size limits for the PNG** – only a 1 KB image is used. Real‑world uploads may be much larger; the service must enforce a size ceiling or stream safely. | Unchecked large uploads can exhaust memory/disk, cause DoS, or trigger time‑outs. | **No test**. |\n| **HTML sanitisation / XSS** – the API stores raw HTML. No test injects a script tag or other potentially dangerous markup. | If the HTML is rendered in a browser without sanitisation, the platform becomes an XSS vector. | **No test**. |\n| **Unicode / special‑character usernames** – only ASCII alphanumerics are exercised. No test for UTF‑8 characters, spaces, or URL‑unsafe symbols. | May cause routing errors, DB encoding bugs, or security bypasses (e.g., path traversal). | **No test**. |\n| **Case‑sensitivity / duplicate‑case handling** – the spec does not define whether `UserA` and `usera` are distinct. No test checks this. | Inconsistent behaviour can lead to duplicate accounts or inaccessible profiles. | **No test**. |\n| **Concurrency / race condition** – creating the same username from two parallel requests is not exercised. | Could allow two profiles with the same identifier if the uniqueness check is not atomic. | **No test**. |\n| **Rate‑limiting / DoS protection** – no test simulates rapid repeated calls to any endpoint. | Absence of throttling may let a malicious client overload the service. | **No test**. |\n| **Cleanup / teardown** – the plan never deletes the profiles it creates. Over time the test environment can fill up, and leftover data may affect other suites. | Leads to flaky tests, storage exhaustion, and hidden state leakage. | **No test**. |\n| **Error‑response format validation** – the plan only checks status codes for 400/403/404. It does not assert that the body is a well‑formed JSON (or the documented error schema). | Clients may rely on a specific error payload; a change could break them without being caught. | **T07, T08, T05, T06** only verify status, not body schema. |\n\n---\n\n**3) Medium‑risk gaps** *(important but less likely to cause catastrophic failure)*  \n\n| Gap | Why it matters | Suggested test IDs |\n|-----|----------------|--------------------|\n| **Wrong `Content-Type` on request** – sending `application/json` instead of `multipart/form-data`. | Server should return 415 or 400; otherwise it may mis‑parse the payload. | Add **T11**. |\n| **Missing multipart boundary / malformed multipart** – e.g., empty body with `multipart/form-data` header. | Could cause 400 errors or server crashes if parsing is not robust. | Add **T12**. |\n| **Invalid HTML payload** – send malformed HTML (unclosed tags) and verify that the service still stores it (or rejects, depending on spec). | Determines whether the API validates HTML structure. | Add **T13**. |\n| **Empty `profile_page` field** – test that an empty string is accepted or rejected as per business rules. | Some implementations may treat empty HTML as an error. | Add **T14**. |\n| **`GET` on unsupported methods** – e.g., `PUT /profile/{username}` or `DELETE /add_profile`. | Should return 405 Method Not Allowed; ensures proper routing. | Add **T15**. |\n| **Cache‑control headers** – verify that `GET /profile/{username}` includes sensible `Cache-Control` (e.g., `public, max-age=...`). | Affects CDN/browser caching behavior. | Extend **T10**. |\n| **`Location` header on 201** – the plan mentions “optional” capture but does not assert its presence or correctness. | Clients may rely on it for redirection. | Extend **T01**. |\n| **Performance sanity check** – ensure response time for `GET` is under a reasonable threshold (e.g., <200 ms). | Detects regressions in latency. | Add **T16**. |\n| **Handling of extremely large HTML payloads** – send a 1 MB HTML page and verify rejection or proper handling. | Prevents memory‑blow‑up. | Add **T17**. |\n| **Case where `profile_photo` is present but not a PNG (e.g., a text file renamed `.png`)** – tests content sniffing. | Some libraries rely on magic bytes, not extension. | Add **T18**. |\n| **Verification of `ETag`/`Last‑Modified` semantics** – T10 only checks stability; a separate test should confirm that a `GET` with `If-None-Match` returns `304`. | Guarantees proper conditional GET support. | Add **T19**. |\n\n---\n\n**4) Actionable fixes** *(concrete additions/changes to the test plan)*  \n\n| Fix | Description | New / Modified Test ID(s) |\n|-----|-------------|---------------------------|\n| **Add missing‑field test for `username`** | Submit multipart payload without the `username` part; expect `400` and a validation message referencing `username`. | **T20** – “Add profile – missing username”. |\n| **Add file‑type validation test** | Upload a JPEG file (valid image data, wrong MIME) as `profile_photo`; expect `400` with an error about unsupported file type. | **T21** – “Add profile – non‑PNG photo”. |\n| **Add oversized‑photo test** | Upload a PNG of, e.g., 5 MB (or whatever the documented limit is). Expect `400` (or `413 Payload Too Large`) and a clear error. | **T22** – “Add profile – oversized photo”. |\n| **Add XSS injection test** | Use `profile_page` containing `<script>alert('xss')</script>`; after creation, retrieve the page and assert that the script tag is either escaped or present (according to spec). | **T23** – “Add profile – HTML sanitisation”. |\n| **Add Unicode username test** | Create a profile with a username containing emojis or Cyrillic characters (e.g., `тест_🚀`). Verify creation (`201`) and successful retrieval. | **T24** – “Add profile – Unicode username”. |\n| **Add case‑sensitivity duplicate test** | Create `UserA`, then attempt to create `usera`. Expect either `201` (if case‑sensitive) or `403` (if case‑insensitive) **and** document the expected behaviour. | **T25** – “Add profile – case variant duplicate”. |\n| **Add concurrent duplicate creation test** | Fire two `POST /add_profile` requests with the same username in parallel (e.g., using `asyncio.gather`). Verify that exactly one succeeds (`201`) and the other fails (`403`). | **T26** – “Concurrent duplicate creation”. |\n| **Add rate‑limit test** | Send > N requests (where N is the documented limit, e.g., 20) within a short window; expect `429 Too Many Requests` after the threshold. | **T27** – “Rate limiting on POST”. |\n| **Add teardown/cleanup step** | After each successful creation, issue a `DELETE /profile/{username}` (if the API supports it) or call a test‑only cleanup endpoint. If deletion is not available, record usernames and purge them in a final fixture. | **T01–T09** – add “Cleanup” sub‑step. |\n| **Add request‑Content‑Type mismatch test** | Send a JSON body with `Content-Type: application/json` to `/add_profile`; expect `415 Unsupported Media Type` or `400`. | **T11** – “Add profile – wrong Content-Type”. |\n| **Add malformed multipart test** | Send a multipart request with a missing boundary header; expect `400`. | **T12** – “Add profile – malformed multipart”. |\n| **Add empty `profile_page` test** | Submit an empty string for `profile_page`; decide whether it should be accepted (`201`) or rejected (`400`) and assert accordingly. | **T14** – “Add profile – empty HTML”. |\n| **Add unsupported method test** | Issue `PUT /profile/{username}` and `DELETE /add_profile`; expect `405 Method Not Allowed`. | **T15** – “Method not allowed”. |\n| **Add cache‑control header verification** | After a successful `GET /profile/{username}`, assert that `Cache-Control` is present and matches the policy (e.g., `public, max-age=3600`). | Extend **T10**. |\n| **Add `Location` header assertion on 201** | Verify that the response to a successful `POST /add_profile` includes a `Location` header pointing to `/profile/{username}` (or the appropriate URI). | Extend **T01**. |\n| **Add performance sanity check** | Measure response time for `GET /profile/{username}`; assert it is below a threshold (e.g., 200 ms) in a CI environment. | **T16** – “GET performance”. |\n| **Add large HTML payload test** | Upload a 1 MB HTML page; expect either successful creation (`201`) or a proper rejection (`400`/`413`). | **T17** – “Add profile – large HTML”. |\n| **Add conditional GET test** | After retrieving a profile, repeat the request with `If-None-Match` set to the received `ETag`; expect `304 Not Modified`. | **T19** – “Conditional GET with ETag”. |\n| **Add error‑body schema validation** | For every negative test (400/403/404/429), assert that the response body conforms to the documented error JSON schema (e.g., `{ \"detail\": \"...\", \"code\": \"...\" }`). | Extend **T07, T08, T05, T06, T20‑T27**. |\n\n**Implementation notes**\n\n* Use fixtures that generate a fresh `uuid4` per test and automatically register the username for later cleanup.  \n* Store the original PNG bytes in a variable; compute its SHA‑256 once and reuse for both upload and verification.  \n* For concurrency, use `asyncio.gather` or a thread pool to fire the two `POST` calls as close to simultaneously as possible.  \n* When testing XSS, decide on the expected behaviour (escaped vs. raw) and document it in the test description; the assertion should be explicit (e.g., `assert \"<script>\" not in response.text`).  \n* If the API does not expose a delete endpoint, coordinate with the dev team to add a test‑only cleanup route (e.g., `DELETE /test/profile/{username}`) or reset the test database between runs.  \n\nBy plugging these high‑ and medium‑risk gaps, the test suite will move from “covers the happy path” to “exercises security, robustness, and contract compliance,” dramatically reducing the chance of critical defects reaching production.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "add_profile_happy_path",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "positive",
+          "focus": "Create a new profile with valid HTML and PNG.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME__",
+              "profile_page": "__UNIQUE_HTML__",
+              "profile_photo": {
+                "filename": "photo.png",
+                "content": "__UNIQUE_PNG__",
+                "content_type": "image/png"
+              }
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 201",
+            "assert 'Location' in response.headers"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "add_profile_duplicate",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "negative",
+          "focus": "Attempt to create a profile with an existing username.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME__",
+              "profile_page": "__UNIQUE_HTML__",
+              "profile_photo": {
+                "filename": "photo.png",
+                "content": "__UNIQUE_PNG__",
+                "content_type": "image/png"
+              }
+            }
+          },
+          "expected_status": [
+            403
+          ],
+          "assertions": [
+            "assert response.status_code == 403",
+            "assert 'detail' in response.json()"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "get_profile_html",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the HTML page of the created profile.",
+          "request": {
+            "path_parameters": {
+              "username": "__UNIQUE_USERNAME__"
+            },
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "username": "Test User",
+              "profile_page": "profile_page_value",
+              "profile_photo": "profile_photo_value"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'text/html'"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "get_profile_photo",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the PNG photo of the created profile.",
+          "request": {
+            "path_parameters": {
+              "username": "__UNIQUE_USERNAME__"
+            },
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "username": "Test User",
+              "profile_page": "profile_page_value",
+              "profile_photo": "profile_photo_value"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'image/png'"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "add_profile_missing_username",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "negative",
+          "focus": "Validate that missing username field is rejected.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "profile_page": "__UNIQUE_HTML__",
+              "profile_photo": {
+                "filename": "photo.png",
+                "content": "__UNIQUE_PNG__",
+                "content_type": "image/png"
+              }
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'username' in response.json().get('detail', '')"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "add_profile_non_png_photo",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "negative",
+          "focus": "Reject profile when the uploaded photo is not a PNG.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME_2__",
+              "profile_page": "__UNIQUE_HTML__",
+              "profile_photo": {
+                "filename": "photo.jpg",
+                "content": "__UNIQUE_JPEG__",
+                "content_type": "image/jpeg"
+              }
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'profile_photo' in response.json().get('detail', '')"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "get_nonexistent_profile",
+          "method": "POST",
+          "path": "/add_profile",
+          "scenario_kind": "positive",
+          "focus": "Ensure 404 is returned for an unknown username.",
+          "request": {
+            "path_parameters": {
+              "username": "__NONEXISTENT_USERNAME__"
+            },
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "username": "Test User",
+              "profile_page": "profile_page_value",
+              "profile_photo": "profile_photo_value"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 404"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ProfileCollection-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

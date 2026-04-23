@@ -1,0 +1,269 @@
+﻿{
+  "task_id": "CreditCardService-Python-FastAPI",
+  "project_name": "Credit Card Phone Association Service",
+  "generated_at": "2026-04-22T10:21:26.125995+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\CreditCardService-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\CreditCardService-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\CreditCardService-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – Credit Card ↔ Phone Association Service**  \n*FastAPI implementation – OpenAPI 3.0.3*  \n\n| # | Test ID | Short name | Method & Path | Concrete request (JSON / headers) | Expected HTTP status | Semantic assertions |\n|---|---------|------------|---------------|-----------------------------------|----------------------|----------------------|\n| 1 | **T01** | Happy‑path associate | **POST /associate_card** | ```json { \"credit_card\": \"4111111111111111‑T01\", \"phone\": \"+1555000T01\" }``` | **201** | • Response body is empty (or contains a success message).<br>• The pair *(card, phone)* is now persisted – verified by a subsequent **retrieve** (see T02). |\n| 2 | **T02** | Retrieve‑single‑phone | **POST /retrieve_cards** | ```json { \"phone_numbers\": [\"+1555000T01\"] }``` | **200** | • JSON payload contains key `card_numbers`.<br>• `card_numbers` is an array of length 1 containing exactly `\"4111111111111111‑T01\"`.<br>• No extra cards are present. |\n| 3 | **T03** | Retrieve‑multiple‑phones (all match) | **POST /associate_card** (setup) <br>**POST /retrieve_cards** | 1️⃣ Associate same card with a second phone: ```json { \"credit_card\": \"4111111111111111‑T03\", \"phone\": \"+1555000T03A\" }```<br>2️⃣ Associate same card with another phone: ```json { \"credit_card\": \"4111111111111111‑T03\", \"phone\": \"+1555000T03B\" }```<br>3️⃣ Retrieve: ```json { \"phone_numbers\": [\"+1555000T03A\", \"+1555000T03B\"] }``` | **200** | • `card_numbers` array contains exactly one element – the card `\"4111111111111111‑T03\"`.<br>• The card appears **only** because it is linked to *both* phones. |\n| 4 | **T04** | Retrieve‑multiple‑phones (partial match → 404) | **POST /associate_card** (setup) <br>**POST /retrieve_cards** | 1️⃣ Associate Card A with Phone X: ```json { \"credit_card\": \"4111111111111111‑T04A\", \"phone\": \"+1555000T04X\" }```<br>2️⃣ Associate Card B with Phone Y: ```json { \"credit_card\": \"4111111111111111‑T04B\", \"phone\": \"+1555000T04Y\" }```<br>3️⃣ Retrieve with both phones: ```json { \"phone_numbers\": [\"+1555000T04X\", \"+1555000T04Y\"] }``` | **404** | • Response body may contain a “not found” message.<br>• `card_numbers` field is **absent** (or empty) – confirming that no single card is associated with *all* supplied phones. |\n| 5 | **T05** | Associate – malformed payload (400) | **POST /associate_card** | ```json { \"credit_card\": \"4111111111111111‑T05\" }```  *(missing `phone`)* | **400** | • Error response includes a validation‑error description (e.g., “field required: phone”). |\n| 6 | **T06** | Retrieve – empty phone list (400) | **POST /retrieve_cards** | ```json { \"phone_numbers\": [] }``` | **400** | • Error response indicates that the array must contain at least one phone number. |\n| 7 | **T07** | Boundary lengths (max‑size) | **POST /associate_card** | ```json { \"credit_card\": \"9\".repeat(19) + \"-T07\", \"phone\": \"+\".repeat(1) + \"1\".repeat(15) + \"T07\" }```<br>*(19‑digit card number, 15‑digit international phone)* | **201** | • Association succeeds – later retrieval with that phone returns the exact card number. |\n| 8 | **T08** | Idempotent duplicate association | **POST /associate_card** (twice) | 1️⃣ First call: ```json { \"credit_card\": \"4111111111111111‑T08\", \"phone\": \"+1555000T08\" }```<br>2️⃣ Second call (same payload): ```json { \"credit_card\": \"4111111111111111‑T08\", \"phone\": \"+1555000T08\" }``` | **201** (or 200 – any success code) | • Second call does **not** create a second record – after both calls, a retrieve for the phone returns the card **once**.<br>• No error is raised; service treats the operation as idempotent. |\n| 9 | **T09** | Large batch retrieve (performance‑semantic) | **POST /associate_card** (setup 50 phones) <br>**POST /retrieve_cards** | 1️⃣ For i = 1..50: ```json { \"credit_card\": \"4111111111111111‑T09\", \"phone\": f\"+1555000T09{i:02d}\" }```<br>2️⃣ Retrieve: ```json { \"phone_numbers\": [\"+1555000T09{:02d}\".format(i) for i in range(1,51)] }``` | **200** | • `card_numbers` array contains exactly one element – the card `\"4111111111111111‑T09\"`.<br>• Response time is within acceptable limits (e.g., < 500 ms) – optional performance check.<br>• Confirms that the service correctly requires the card to be linked to **all** 50 phones. |\n\n### General Guidelines for Execution\n1. **Unique identifiers** – each test uses a distinct suffix (`T01`, `T02`, …) that is appended to card numbers and phone numbers, guaranteeing isolation across repeated runs and parallel CI jobs.  \n2. **State reset** – if the service provides a test‑only endpoint to purge data, invoke it before the suite; otherwise rely on the uniqueness of identifiers to avoid collisions.  \n3. **Order independence** – retrieval results are asserted as sets (order‑agnostic).  \n4. **Idempotency check (T08)** – after the duplicate associate, a single retrieve confirms that the backend does not store duplicate rows.  \n5. **Boundary validation (T07)** – uses the maximum lengths allowed by typical credit‑card (19 digits) and E.164 phone formats; adjust if the implementation imposes stricter limits.  \n6. **Error payload inspection** – for 400/404 responses, verify that the JSON (or plain‑text) error message contains the expected keyword (`\"validation\"`, `\"not found\"`), ensuring semantic correctness beyond just the status code.  \n\nThese nine high‑value tests cover the core functional contract, edge‑case handling, idempotency, and scalability of the **Credit Card Phone Association Service** while remaining deterministic and easy to automate in a CI pipeline.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence from the draft |\n|--------------------------|--------------------------|\n| **Clear mapping to the OpenAPI contract** – each test references the exact endpoint, request payload and expected status. | All nine tests list `Method & Path`, concrete JSON and the status codes defined in the spec (201, 200, 400, 404). |\n| **Deterministic data isolation** – unique suffixes (`T01`, `T02`, …) guarantee that repeated runs do not clash. | Guideline 1 under “General Guidelines for Execution”. |\n| **Happy‑path coverage** – basic creation (`T01`) and retrieval (`T02`, `T03`) are exercised. | Tests T01‑T03. |\n| **Error‑handling basics** – malformed payload (`T05`), empty phone list (`T06`), and “no common card” (`T04`). | Tests T04‑T06. |\n| **Idempotency check** – duplicate associate (`T08`). | Test T08. |\n| **Scalability hint** – 50‑phone batch (`T09`). | Test T09 includes a performance‑style assertion. |\n| **Execution guidance** – reset strategy, order‑independence, payload inspection. | “General Guidelines for Execution”. |\n\nOverall the plan is concise, readable and ready to be automated in a CI pipeline.\n\n---\n\n**2) High‑risk gaps**  \n*Missing or insufficient tests that could let a serious defect slip into production.*\n\n| Gap | Why it is high risk | Affected test IDs / spec area |\n|-----|---------------------|------------------------------|\n| **No validation of input format (credit‑card number & phone number)** – the API may accept any string, allowing garbage data that later breaks downstream systems. | Data quality / regulatory compliance. | None of the existing tests check Luhn checksum, length limits, or E.164 phone format. |\n| **Missing “card not found” for a *single* phone number** – `T04` covers the multi‑phone 404 case, but a request with a single phone that has never been associated should also return 404 (or empty list). | Clients may mis‑interpret an empty `card_numbers` array as “found nothing” vs “resource missing”. | No test for single‑phone 404. |\n| **Duplicate phone numbers in the request array** – the service could mistakenly treat duplicates as separate constraints, causing false‑negative 404 or duplicate results. | Functional correctness; could break the “must be associated with *all* phones” rule. | No test covering this scenario. |\n| **Concurrency / race condition** – two simultaneous `POST /associate_card` calls for the same card‑phone pair could create duplicate rows or corrupt the association table. | Data integrity under load; a common production failure. | No concurrency test. |\n| **Idempotency semantics are ambiguous** – `T08` only checks that a second identical call does not create a second record, but it does not verify the HTTP status code contract (should be 200 OK or 201 Created consistently) nor that the response body is stable. | Clients may rely on a specific status code for caching or retry logic. | `T08` leaves the expected status “201 (or 200 – any success code)”. |\n| **Missing verification of response headers** – `Content‑Type`, `Cache‑Control`, and any custom headers are not asserted. | Incorrect headers can break client parsers or caching layers. | No test checks headers. |\n| **No test for handling of *extra* fields** – the spec does not forbid additional properties, but the implementation might reject them (400) or silently ignore them, which should be defined. | API contract drift; unexpected 400 errors for forward‑compatible clients. | No test for “payload with unknown field”. |\n| **No test for empty request body** – sending an empty JSON object or no body at all should return 400. | Basic validation gap. | Not covered. |\n| **No test for large‑scale batch (>50 phones)** – the service may have hidden limits (e.g., request size, DB `IN` clause limits). | Performance / denial‑of‑service risk. | Only 50‑phone batch (`T09`). |\n\n---\n\n**3) Medium‑risk gaps**  \n*Important but less likely to cause catastrophic failure.*\n\n| Gap | Why it matters | Related test IDs |\n|-----|----------------|------------------|\n| **Case‑sensitivity / normalization of phone numbers** – `+1555000t01` vs `+1555000T01`. | Inconsistent look‑ups. | No test. |\n| **Whitespace handling** – leading/trailing spaces in `credit_card` or `phone`. | May cause false “not found”. | No test. |\n| **Maximum request size / payload limits** – extremely long `phone_numbers` array (e.g., 10 000 entries). | Could trigger 413 Payload Too Large or degrade performance. | Not covered. |\n| **Rate‑limiting / throttling** – repeated rapid calls should be handled gracefully. | API abuse protection. | No test. |\n| **Persistence across service restart** – data should survive a restart (if the service uses a DB). | Regression after deployments. | No test. |\n| **Security basics** – authentication/authorization (if any) and injection attacks (SQL/NoSQL). | Potential data breach. | Not mentioned. |\n| **Error‑payload schema** – the spec only describes status codes; the implementation may return plain text, JSON with `detail`, etc. Tests only check for a keyword. | Clients may crash on unexpected format. | Tests T05‑T06 only check “includes keyword”. |\n| **Non‑ASCII characters** – Unicode in phone numbers or card numbers. | Internationalization. | No test. |\n| **Duplicate association with *different* cards for the same phone** – what happens if two cards are linked to the same phone? Retrieval for that phone should return *both* cards. | Business rule verification. | Not covered. |\n| **Deletion / cleanup endpoint** – if the service offers a way to delete an association, its behavior is untested. | Data lifecycle. | Not in scope but worth noting. |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete test additions/modifications, each with a suggested **Test ID** that fits the existing naming scheme.\n\n| New / Modified Test ID | Title | Endpoint & Method | Request payload (JSON) | Expected status | Key assertions |\n|------------------------|-------|-------------------|------------------------|-----------------|----------------|\n| **T10** | Validate credit‑card format (Luhn & length) | POST /associate_card | `{ \"credit_card\": \"1234567890123456\", \"phone\": \"+1555000T10\" }` *(fails Luhn)* | **400** | Error message mentions “invalid credit card” or “failed Luhn check”. |\n| **T11** | Validate phone number format (E.164) | POST /associate_card | `{ \"credit_card\": \"4111111111111111\", \"phone\": \"555-000-1111\" }` | **400** | Error mentions “invalid phone format”. |\n| **T12** | Single‑phone 404 (no association) | POST /retrieve_cards | `{ \"phone_numbers\": [\"+1555000NOTFOUND\"] }` | **404** | Body contains “not found” and **no** `card_numbers` field. |\n| **T13** | Duplicate phone numbers in request | POST /retrieve_cards | `{ \"phone_numbers\": [\"+1555000T13\", \"+1555000T13\"] }` (after associating one card to that phone) | **200** | `card_numbers` returns the single associated card once; service treats duplicates as a set, not as separate constraints. |\n| **T14** | Concurrency – parallel associate | POST /associate_card (run 2 threads) | Same payload `{ \"credit_card\": \"4111111111111111‑T14\", \"phone\": \"+1555000T14\" }` | **201** (or 200) for both calls | After both calls, a retrieve returns the card **once**; no duplicate rows in DB. |\n| **T15** | Idempotency – explicit status contract | POST /associate_card (twice) | Same payload as T08 | First call **201**, second call **200** (or **201** consistently) | Verify that the second response body (if any) matches the first; status code is documented and stable. |\n| **T16** | Response headers validation | POST /associate_card (any valid payload) | `{ \"credit_card\": \"4111111111111111‑T16\", \"phone\": \"+1555000T16\" }` | **201** | `Content-Type: application/json` (or `application/problem+json` for errors); optional `Cache-Control: no-store`. |\n| **T17** | Extra/unknown fields are ignored (or cause 400) | POST /associate_card | `{ \"credit_card\": \"4111111111111111‑T17\", \"phone\": \"+1555000T17\", \"extra\": \"value\" }` | **201** (if tolerant) **or 400** (if strict) – but the expected behavior must be defined. | Assert that the association is created and the extra field does not affect storage. |\n| **T18** | Empty request body | POST /associate_card (no body) | *none* | **400** | Error mentions “request body required”. |\n| **T19** | Large batch retrieve (10 000 phones) | POST /retrieve_cards | `phone_numbers` array of 10 000 entries all linked to the same card (setup via loop) | **200** (or graceful 413) | `card_numbers` contains the single card; response time < 2 s (or verify proper 413 if limit enforced). |\n| **T20** | Case‑insensitivity of phone numbers | POST /associate_card (store `+1555000t20`) then retrieve with `+1555000T20` | `{ \"credit_card\": \"4111111111111111‑T20\", \"phone\": \"+1555000t20\" }` then `{ \"phone_numbers\": [\"+1555000T20\"] }` | **200** | Card is returned, proving normalization. |\n| **T21** | Whitespace trimming | POST /associate_card | `{ \"credit_card\": \" 4111111111111111‑T21 \", \"phone\": \" +1555000T21 \" }` | **201** | Retrieval with trimmed values succeeds; stored values are trimmed. |\n| **T22** | Multiple cards per phone | POST /associate_card (card A) → phone X; POST /associate_card (card B) → same phone X; then retrieve phone X | `{ \"phone_numbers\": [\"+1555000T22\"] }` | **200** | `card_numbers` array contains **both** cards, order‑agnostic. |\n| **T23** | Persistence across restart (if applicable) | – (stop & start service) – then retrieve previously created association | Same as T01/T02 after restart | **200** | Card still returned, proving data durability. |\n| **T24** | Rate‑limit handling | Rapidly fire 100 `POST /associate_card` calls (same payload) | – | **429** (or defined limit) after threshold | Verify `Retry-After` header if present. |\n| **T25** | Unicode handling | POST /associate_card with phone `\"+1555🚀000\"` or card containing non‑ASCII chars | `{ \"credit_card\": \"4111111111111111‑Т25\", \"phone\": \"+1555🚀000\" }` | **400** (if rejected) or **201** (if accepted) – but behavior must be explicit. | Assert that the service either rejects with clear error or stores correctly. |\n\n**Modifications to existing tests**\n\n| Test ID | Suggested change |\n|---------|-------------------|\n| **T07** | Replace the pseudo‑code `\"9\".repeat(19) + \"-T07\"` with an explicit 19‑digit string (e.g., `\"9999999999999999999-T07\"`). Also assert that the response `Content-Type` is `application/json`. |\n| **T08** | Explicitly assert the status code of the second call (choose either 200 or 201) and verify that the response body (if any) is identical to the first call. |\n| **T09** | Add a concrete response‑time assertion (e.g., `< 500 ms`) and document the maximum allowed payload size for the request. |\n| **T04** | Clarify that the 404 is expected **only** when *no* single card matches *all* phones; also assert that the response body does **not** contain a `card_numbers` field. |\n\n---\n\n### Prioritisation for immediate remediation\n\n1. **Add format validation tests (T10, T11)** – prevents garbage data from entering the system.  \n2. **Add single‑phone 404 test (T12)** – aligns client expectations with spec.  \n3. **Define idempotency contract (T15) and tighten T08** – essential for retry‑safe clients.  \n4. **Test duplicate phone numbers in request (T13)** – eliminates subtle logical bugs.  \n5. **Introduce concurrency test (T14)** – catches race conditions early.  \n\nOnce these high‑risk gaps are covered, roll out the medium‑risk tests (T16‑T25) in the next sprint to harden the service against edge‑case failures, performance limits, and security concerns.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "associate_card_success",
+          "method": "POST",
+          "path": "/associate_card",
+          "scenario_kind": "positive",
+          "focus": "Create a new card‑phone association.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "credit_card": "__UNIQUE_CARD_1__",
+              "phone": "__UNIQUE_PHONE_1__"
+            }
+          },
+          "expected_status": [
+            201
+          ],
+          "assertions": [
+            "assert response.status_code == 201",
+            "assert content_type == \"application/json\" or content_type == \"text/plain\""
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "retrieve_single_phone_success",
+          "method": "POST",
+          "path": "/retrieve_cards",
+          "scenario_kind": "positive",
+          "focus": "Retrieve the card associated with a single phone number.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "phone_numbers": [
+                "__UNIQUE_PHONE_1__"
+              ]
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == \"application/json\"",
+            "assert isinstance(data, dict)",
+            "assert \"card_numbers\" in data"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "associate_card_idempotent_duplicate",
+          "method": "POST",
+          "path": "/associate_card",
+          "scenario_kind": "negative",
+          "focus": "Calling associate with the same payload again must not error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "credit_card": "__UNIQUE_CARD_1__",
+              "phone": "__UNIQUE_PHONE_1__"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            400
+          ],
+          "assertions": [
+            "assert response.status_code in (200, 201)",
+            "assert content_type == \"application/json\" or content_type == \"text/plain\""
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "retrieve_no_association_404",
+          "method": "POST",
+          "path": "/retrieve_cards",
+          "scenario_kind": "positive",
+          "focus": "Requesting cards for a phone that has never been associated returns 404.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "phone_numbers": [
+                "__UNIQUE_PHONE_NOTFOUND__"
+              ]
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert \"not found\" in response.text.lower()",
+            "assert \"card_numbers\" not in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "associate_invalid_credit_card_400",
+          "method": "POST",
+          "path": "/associate_card",
+          "scenario_kind": "negative",
+          "focus": "Invalid credit‑card format must be rejected.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "credit_card": "__INVALID_CARD__",
+              "phone": "__UNIQUE_PHONE_5__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"invalid\" in response.text.lower() or \"validation\" in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "retrieve_empty_phone_list_400",
+          "method": "POST",
+          "path": "/retrieve_cards",
+          "scenario_kind": "negative",
+          "focus": "An empty phone_numbers array must be rejected.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "phone_numbers": []
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"must contain at least one\" in response.text.lower() or \"validation\" in response.text.lower()"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "retrieve_duplicate_phones_success",
+          "method": "POST",
+          "path": "/retrieve_cards",
+          "scenario_kind": "negative",
+          "focus": "Duplicate phone numbers in request must be treated as a set.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "phone_numbers": [
+                "__UNIQUE_PHONE_1__",
+                "__UNIQUE_PHONE_1__"
+              ]
+            }
+          },
+          "expected_status": [
+            200,
+            400,
+            404
+          ],
+          "assertions": [
+            "assert isinstance(data, dict)",
+            "assert \"card_numbers\" in data"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "associate_with_extra_field_tolerant",
+          "method": "POST",
+          "path": "/associate_card",
+          "scenario_kind": "negative",
+          "focus": "Server must ignore unknown fields and still create the association.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "credit_card": "__UNIQUE_CARD_8__",
+              "phone": "__UNIQUE_PHONE_8__",
+              "extra_field": "unexpected"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == \"application/json\" or content_type == \"text/plain\""
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\CreditCardService-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

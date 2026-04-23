@@ -1,0 +1,300 @@
+﻿{
+  "task_id": "FrameExtract-Python-FastAPI",
+  "project_name": "FrameExtract",
+  "generated_at": "2026-04-22T10:30:41.389443+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\FrameExtract-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\FrameExtract-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\FrameExtract-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – FrameExtract API**  \n*Target endpoint:* `POST /extract` (multipart/form‑data)  \n\n| # | Test ID | Short Name | Method & Path | Request (multipart) | Expected HTTP(s) | Semantic Assertions |\n|---|---------|------------|---------------|----------------------|------------------|----------------------|\n| 1 | **T01** | Happy‑Path‑Extract | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `1`  <br>• `video`: **binary** – a deterministic 2‑second MP4 (generated once, e.g. a color‑bars clip). | **200** | • `Content‑Type: image/png`  <br>• Response body is non‑empty binary.  <br>• SHA‑256 hash of the PNG matches the pre‑computed reference hash for frame 1 of this video. |\n| 2 | **T02** | First‑Frame‑Zero | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `0`  <br>• `video`: same 2‑second MP4 as T01. | **200** | • `Content‑Type: image/png`  <br>• Binary size > 0.  <br>• Hash equals reference hash for frame 0 (first frame). |\n| 3 | **T03** | Last‑Valid‑Frame | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `1` (last second of a 2‑second clip)  <br>• `video`: same MP4. | **200** | • `Content‑Type: image/png`  <br>• Binary non‑empty.  <br>• Hash equals reference hash for the last frame. |\n| 4 | **T04** | Frame‑Not‑Found | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `10` (beyond video length)  <br>• `video`: same MP4. | **404** | • `Content‑Type: application/json`  <br>• JSON body contains key `error` with a string that includes the requested frame number (`10`). |\n| 5 | **T05** | Non‑Numeric‑Frame | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `\"abc\"` (string)  <br>• `video`: same MP4. | **422** (FastAPI validation) | • Response body follows FastAPI’s validation error schema.  <br>• Error detail mentions `frameNumber` and “value is not a valid integer”. |\n| 6 | **T06** | Negative‑Frame | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `-1`  <br>• `video`: same MP4. | **422** | • Validation error indicating `frameNumber` must be greater than or equal to 0 (or a custom constraint). |\n| 7 | **T07** | Missing‑Video‑Part | POST `/extract` | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `1`  <br>• **no** `video` field. | **422** | • Validation error stating that the `video` field is required. |\n| 8 | **T08** | Unsupported‑Format | POST `/extract` | • `videoFileName`: `dummy.txt`  <br>• `frameNumber`: `0`  <br>• `video`: binary payload of a plain‑text file (e.g., “Hello World”). | **422** (or **400**) | • Validation or processing error indicating unsupported media type / ffmpeg failure.  <br>• Error message mentions that the uploaded file is not a recognized video container. |\n| 9 | **T09** | Idempotent‑Repeat | POST `/extract` (twice, same payload) | • `videoFileName`: `test_video_2s_<uid>.mp4`  <br>• `frameNumber`: `1`  <br>• `video`: same MP4. | **200** for both calls | • Both responses have identical `Content‑Type: image/png`.  <br>• SHA‑256 hash of the PNG from call 1 equals hash from call 2 (exact byte‑wise equality). |\n|10| **T10** | Large‑Video‑Handling | POST `/extract` | • `videoFileName`: `large_video_<uid>.mp4`  <br>• `frameNumber`: `5`  <br>• `video`: a deterministic 10 MB MP4 (e.g., 30 s of static content). | **200** | • `Content‑Type: image/png`.  <br>• Binary non‑empty.  <br>• Response time ≤ 5 s (optional performance guard).  <br>• Extracted frame hash matches pre‑computed reference for second 5 of this video. |\n\n### General Notes for Implementation\n* **Unique identifiers (`<uid>`)** – generate a UUID (or timestamp‑based suffix) per test run to avoid filename collisions in the server’s temporary storage.  \n* **Reference assets** – store the small 2‑second MP4 and its expected PNG hashes in the test repository; likewise for the 10 MB video and its reference frame hash.  \n* **Multipart construction** – use the testing client’s `files` parameter (e.g., `client.post(\"/extract\", files={...})`).  \n* **Error‑schema validation** – FastAPI returns a JSON body with `detail` list for 422; assert presence and content of that list.  \n* **Cleanup** – ensure any temporary files created on the client side are deleted after the suite; the server should clean its own temp files (outside test scope).  \n\nThis plan delivers **6‑10 high‑value, repeatable, semantically focused tests** covering the happy path, boundary conditions, invalid inputs, idempotency, and realistic payload sizes while avoiding flaky data.",
+    "critique_text": "**1) Strengths**\n\n| Area | What the plan does well |\n|------|--------------------------|\n| **Clear mapping to the OpenAPI contract** – each test lists method, path, multipart parts and the exact expected status code. |\n| **Deterministic payloads** – a fixed 2‑second “color‑bars” MP4 and a pre‑computed PNG hash make the happy‑path assertions repeatable and non‑flaky. |\n| **Boundary‑value coverage** – first frame (0), last valid frame, and a frame beyond the video length are all exercised (T02, T03, T04). |\n| **Invalid‑type validation** – non‑numeric, negative, and missing `video` part are covered (T05‑T07). |\n| **Idempotency & performance** – repeat request (T09) and a “large” video (T10) give confidence that the service is stateless and can handle realistic payloads. |\n| **Implementation notes** – guidance on UUID‑based filenames, reference assets, multipart construction and cleanup is useful for a test‑automation engineer. |\n\nOverall the plan provides a solid “semantic” baseline for the core happy‑path and a few obvious error cases.\n\n---\n\n**2) High‑risk gaps**  \n*(Missing tests that could let a serious defect slip into production or expose the service to abuse.)*\n\n| Gap | Why it is high risk | Affected test IDs / missing IDs |\n|-----|---------------------|--------------------------------|\n| **Corrupted / malformed video file** – a damaged container can cause ffmpeg to crash or return a 500. The plan only tests an unsupported *format* (T08) but not a *corrupt* MP4. | Could surface as an unhandled exception, leaking stack traces or causing the service to become unavailable. | **Missing – add T11** |\n| **Missing required fields other than `video`** – `videoFileName` and `frameNumber` are mandatory, yet only the absence of `video` is tested (T07). | 422/400 errors may be inconsistent; downstream code may assume a non‑null filename and raise an internal error. | **Missing – add T12 (no `frameNumber`), T13 (no `videoFileName`).** |\n| **Path‑traversal / unsafe filename handling** – `videoFileName` is accepted verbatim and could contain `../` or absolute paths. | If the server writes the file to a temporary directory using the supplied name, an attacker could overwrite arbitrary files. | **Missing – add T14** |\n| **Zero‑byte video payload** – an empty file is a valid multipart part but not a valid video. | ffmpeg will fail; the API should return a controlled 400/422, not a 500. | **Missing – add T15** |\n| **Request size limits (multipart payload > server limit)** – the plan only tests a 10 MB video (T10). Many deployments cap uploads at 5 MB or 20 MB. | Exceeding the limit should result in a 413 Payload Too Large, not a timeout or 500. | **Missing – add T16** |\n| **Concurrent / race‑condition test** – simultaneous extractions of the same or different videos. | Could reveal file‑handle leaks, temp‑dir collisions, or thread‑safety bugs in the ffmpeg wrapper. | **Missing – add T17** |\n| **Unsupported HTTP method** – sending a GET/PUT/DELETE to `/extract`. | Should return 405 Method Not Allowed; otherwise the router may expose unintended behavior. | **Missing – add T18** |\n| **Missing/incorrect `Content‑Type` header** – sending the request without `multipart/form-data` or with a wrong boundary. | The server must reject with 415 Unsupported Media Type; otherwise it may attempt to parse garbage. | **Missing – add T19** |\n| **Security‑focused injection** – e.g., a `videoFileName` containing shell metacharacters that could be interpolated into a system call. | If the implementation builds a command line string without proper escaping, an attacker could execute arbitrary commands. | **Missing – add T20** |\n\n---\n\n**3) Medium‑risk gaps**  \n*(Important but less likely to cause catastrophic failure.)*\n\n| Gap | Why it matters | Affected test IDs / missing IDs |\n|-----|----------------|--------------------------------|\n| **Non‑ASCII / Unicode filenames** – the spec allows any string. | May break file‑system handling on Windows/Linux or cause encoding errors. | **Missing – add T21** |\n| **Excessively long filename** – >255 bytes. | Could trigger OS‑level `ENAMETOOLONG` errors. | **Missing – add T22** |\n| **Very large `frameNumber` (e.g., 2³¹‑1)** – tests integer overflow handling. | The service might cast to 32‑bit int and wrap, returning a wrong frame instead of 404/422. | **Missing – add T23** |\n| **Variable‑frame‑rate video** – the spec says “frame at the specified second”; the implementation may treat the number as a frame index. | Ambiguity could cause off‑by‑one errors; a test with a VFR clip would surface it. | **Missing – add T24** |\n| **Response headers** – `Cache‑Control`, `Content‑Disposition`, `X‑Content‑Type‑Options`. | Missing security/ caching headers may be a compliance issue. | **Missing – add T25** |\n| **Accept header negotiation** – client sends `Accept: image/jpeg` but server only supports PNG. | Should return 406 Not Acceptable or ignore the header gracefully. | **Missing – add T26** |\n| **Partial multipart data (truncated upload)** – simulate a network drop. | Server should detect the truncation and return 400/422, not hang. | **Missing – add T27** |\n| **Duplicate field names** – two `frameNumber` parts with different values. | The server must define deterministic behavior (first wins, last wins, error). | **Missing – add T28** |\n| **HTTP keep‑alive / connection reuse** – ensure the server correctly resets state between requests. | Could cause cross‑request contamination. | **Missing – add T29** |\n| **Rate‑limit / throttling** – rapid fire of requests (e.g., 100 per second). | Should return 429 Too Many Requests if configured; otherwise may degrade service. | **Missing – add T30** |\n\n---\n\n**4) Actionable fixes**\n\nBelow is a concrete “gap‑to‑test‑ID” mapping you can add to the existing table.  Keep the same column layout (Test ID, Short Name, Method & Path, Request, Expected HTTP(s), Semantic Assertions) to preserve consistency.\n\n| # | Test ID | Short Name | Method & Path | Request (multipart) | Expected HTTP(s) | Semantic Assertions |\n|---|---------|------------|---------------|----------------------|------------------|----------------------|\n|11| **T11** | Corrupt‑Video | POST `/extract` | `videoFileName`: `corrupt_<uid>.mp4` <br> `frameNumber`: `0` <br> `video`: **binary** – a deliberately corrupted MP4 (e.g., truncated header). | **400** or **422** (FastAPI validation) **or** **500** (if not handled) – **must NOT be 200**. | • `Content‑Type: application/json` <br>• JSON body contains `error` or `detail` indicating “cannot decode video” <br>• No stack‑trace leakage. |\n|12| **T12** | Missing‑FrameNumber | POST `/extract` | `videoFileName`: `test_video_2s_<uid>.mp4` <br> **no** `frameNumber` field <br> `video`: valid 2‑s MP4. | **422** | • FastAPI validation error list includes `frameNumber` with “field required”. |\n|13| **T13** | Missing‑FileName | POST `/extract` | **no** `videoFileName` field <br> `frameNumber`: `0` <br> `video`: valid MP4. | **422** | • Validation error mentions `videoFileName` is required. |\n|14| **T14** | Path‑Traversal‑Filename | POST `/extract` | `videoFileName`: `../../evil.txt` <br> `frameNumber`: `0` <br> `video`: valid MP4. | **400** (or **422**) – must be rejected before touching the filesystem. | • Error message mentions “invalid filename” or “unsafe path”. |\n|15| **T15** | Zero‑Byte‑Video | POST `/extract` | `videoFileName`: `empty_<uid>.mp4` <br> `frameNumber`: `0` <br> `video`: **binary** – empty file (0 bytes). | **400** or **422** (controlled) – **must NOT be 500**. | • JSON error explains “uploaded file is empty / not a valid video”. |\n|16| **T16** | Oversized‑Upload | POST `/extract` | `videoFileName`: `huge_<uid>.mp4` <br> `frameNumber`: `0` <br> `video`: **binary** – a 50 MB random file (exceeds server limit). | **413** Payload Too Large | • `Content‑Type: application/json` <br>• Error body contains “request entity too large”. |\n|17| **T17** | Concurrent‑Extracts | POST `/extract` (run 10 parallel workers) | Each worker sends a **different** valid video (or the same) with its own `frameNumber`. | **200** for all successful workers | • All responses have correct `Content‑Type: image/png`. <br>• No worker receives a 500 or 429 (unless rate‑limit is intentionally configured). |\n|18| **T18** | Wrong‑Method | GET `/extract` | – (no body) – | **405** Method Not Allowed | • `Allow` header lists `POST`. |\n|19| **T19** | Missing‑Multipart‑Header | POST `/extract` (send body but `Content‑Type: application/octet-stream`) | Same payload as T01 but wrong header. | **415** Unsupported Media Type | • JSON error mentions “multipart/form-data required”. |\n|20| **T20** | Shell‑Injection‑Filename | POST `/extract` | `videoFileName`: ``test; rm -rf /tmp/*.tmp`` <br> `frameNumber`: `0` <br> `video`: valid MP4. | **400** / **422** – must be rejected. | • No side‑effects on the filesystem (verify temp dir unchanged). |\n|21| **T21** | Unicode‑Filename | POST `/extract` | `videoFileName`: `тест_视频_<uid>.mp4` (UTF‑8) <br> `frameNumber`: `0` <br> `video`: valid MP4. | **200** | • PNG hash matches reference; server correctly handles UTF‑8 filenames. |\n|22| **T22** | Over‑Long‑Filename | POST `/extract` | `videoFileName`: `<255+ chars>.mp4` (e.g., 300 “a”s) <br> `frameNumber`: `0` <br> `video`: valid MP4. | **400** or **422** – must be rejected before OS call. |\n|23| **T23** | Max‑Int‑FrameNumber | POST `/extract` | `videoFileName`: `test_video_2s_<uid>.mp4` <br> `frameNumber`: `2147483647` (INT_MAX) <br> `video`: valid MP4. | **404** (frame not found) **or** **422** (out‑of‑range) – must not overflow. |\n|24| **T24** | Variable‑FPS‑Video | POST `/extract` | `videoFileName`: `vfr_<uid>.mp4` (10 s VFR clip) <br> `frameNumber`: `5` (seconds) <br> `video`: VFR MP4. | **200** | • Extracted PNG matches reference for the *exact* timestamp 5 s, not “frame index 5”. |\n|25| **T25** | Security‑Headers | POST `/extract` (reuse any happy‑path test) | – | **200** | • Response includes `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: inline; filename=\"frame.png\"` (if defined). |\n|26| **T26** | Unacceptable‑Accept‑Header | POST `/extract` with `Accept: image/jpeg` | Same payload as T01. | **406** Not Acceptable (or fallback to PNG) – must be defined. |\n|27| **T27** | Truncated‑Multipart | POST `/extract` (simulate network cut after first few bytes) | Incomplete multipart body. | **400** (or **422**) – server detects malformed request. |\n|28| **T28** | Duplicate‑Field‑Names | POST `/extract` with two `frameNumber` parts (`0` and `1`) | Same video as T01. | **400** / **422** – server must reject ambiguous input (or define “first wins”). |\n|29| **T29** | Keep‑Alive‑Reuse | POST `/extract` → keep connection open → POST `/extract` again with different payloads. | Both calls should succeed independently. | • No cross‑request contamination (e.g., wrong frame returned). |\n|30| **T30** | Rate‑Limit‑Burst | POST `/extract` 100 times within 1 s (no concurrency, just rapid fire). | Expected: either all **200** (if no limit) **or** some **429** after threshold. | • If 429 returned, body contains `retry-after` header. |\n\n**Implementation notes for the new tests**\n\n* **Asset generation** – keep the corrupted, zero‑byte, oversized, VFR, and Unicode videos in a dedicated `test_assets/` folder; generate them as part of CI setup to avoid repository bloat.  \n* **Parallel execution** – use `pytest‑asyncio` or a thread‑pool executor to fire T17; assert that the server’s temporary directory never contains duplicate filenames (check via a post‑run inspection if possible).  \n* **Security‑header verification** – add a small helper that asserts the presence and exact value of each required header.  \n* **Cleanup** – after T14‑T20, verify that the server’s temp directory contains no files matching the malicious names (e.g., `evil.txt`).  \n* **CI integration** – mark the large‑payload and rate‑limit tests as “slow” so they can be run in a nightly pipeline, while the rest stay in the fast‑feedback suite.\n\nBy inserting the above 20 additional test cases (T11‑T30) you will close the critical gaps, bring the test coverage to a production‑grade level, and provide early detection of security, stability, and compliance defects.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_extract_frame_1",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Extract a valid frame (1) from a small video.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": 1,
+              "video": "__VALID_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == 'image/png'",
+            "assert len(data) > 0"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "first_frame_zero",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Extract the first frame (0) from the same video.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": 0,
+              "video": "__VALID_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert content_type == 'image/png'",
+            "assert len(data) > 0"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "frame_not_found",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "positive",
+          "focus": "Request a frame beyond video length, expect 404.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": 10,
+              "video": "__VALID_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 404",
+            "assert content_type == 'application/json'",
+            "assert 'error' in response.json()",
+            "assert str(10) in response.json().get('error', '')"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "non_numeric_frame",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Send a non‑numeric frameNumber, expect validation error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": "abc",
+              "video": "__VALID_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert content_type == 'application/json'",
+            "assert 'detail' in response.json()",
+            "assert any('frameNumber' in d.get('loc', []) for d in response.json().get('detail', []))"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "missing_video_part",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Omit the video file part, expect validation error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": 0
+            }
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code == 422",
+            "assert content_type == 'application/json'",
+            "assert any('video' in d.get('loc', []) for d in response.json().get('detail', []))"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "corrupt_video",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Upload a deliberately corrupted video file, expect graceful error.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_VIDEO_NAME__",
+              "frameNumber": 0,
+              "video": "__CORRUPTED_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert content_type == 'application/json'",
+            "assert 'error' in response.json()"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "path_traversal_filename",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Use a filename with path traversal characters, expect rejection.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "../../evil.txt",
+              "frameNumber": 0,
+              "video": "__VALID_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert content_type == 'application/json'",
+            "assert 'invalid filename' in response.json().get('error', '').lower()"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "oversized_upload",
+          "method": "POST",
+          "path": "/extract",
+          "scenario_kind": "positive",
+          "focus": "Upload a file exceeding server limits, expect 413.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "videoFileName": "__UNIQUE_OVERSIZED_NAME__",
+              "frameNumber": 0,
+              "video": "__OVERSIZED_VIDEO_BINARY__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 413",
+            "assert content_type == 'application/json'",
+            "assert 'payload too large' in response.json().get('error', '').lower()"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "wrong_method_get",
+          "method": "GET",
+          "path": "/extract",
+          "scenario_kind": "negative",
+          "focus": "Call endpoint with unsupported GET method, expect 405.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405",
+            "assert 'POST' in response.headers.get('Allow', '')"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\FrameExtract-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

@@ -1,0 +1,34 @@
+{
+  "project": "Compiler-Python-FastAPI",
+  "original_file": "app.py",
+  "mutations_count": 3,
+  "mutated_files": [
+    {
+      "file": "app_mutation_01.py",
+      "mutation_id": "business_invariants.001",
+      "class_id": "business_invariants",
+      "subtype": "Пропуск межполевого инварианта",
+      "summary": "Скидка может превысить базовую сумму, операция считается валидной.",
+      "target_line": 43,
+      "change_note": "if-condition negated"
+    },
+    {
+      "file": "app_mutation_02.py",
+      "mutation_id": "human_factor_universal.036",
+      "class_id": "human_factor_universal",
+      "subtype": "Инвертированный знак в арифметике",
+      "summary": "Скидка прибавляется вместо вычитания, и итог системно завышается.",
+      "target_line": 64,
+      "change_note": "binary Add changed to Sub"
+    },
+    {
+      "file": "app_mutation_03.py",
+      "mutation_id": "human_factor_universal.045",
+      "class_id": "human_factor_universal",
+      "subtype": "Неверная единица измерения",
+      "summary": "Минуты конвертируются как миллисекунды и дают неверные таймауты.",
+      "target_line": 62,
+      "change_note": "numeric literal changed from 30 to 30000"
+    }
+  ]
+}

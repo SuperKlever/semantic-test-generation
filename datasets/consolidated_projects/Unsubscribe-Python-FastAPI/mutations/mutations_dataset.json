@@ -1,0 +1,34 @@
+{
+  "project": "Unsubscribe-Python-FastAPI",
+  "original_file": "app.py",
+  "mutations_count": 3,
+  "mutated_files": [
+    {
+      "file": "app_mutation_01.py",
+      "mutation_id": "api_contract_drift.006",
+      "class_id": "api_contract_drift",
+      "subtype": "Семантическое расхождение с response_model",
+      "summary": "Формат поля формально валиден JSON, но нарушает смысл контракта.",
+      "target_line": 42,
+      "change_note": "dict return value coerced to string"
+    },
+    {
+      "file": "app_mutation_02.py",
+      "mutation_id": "business_invariants.001",
+      "class_id": "business_invariants",
+      "subtype": "Пропуск межполевого инварианта",
+      "summary": "Скидка может превысить базовую сумму, операция считается валидной.",
+      "target_line": 36,
+      "change_note": "if-condition negated"
+    },
+    {
+      "file": "app_mutation_03.py",
+      "mutation_id": "human_factor_universal.043",
+      "class_id": "human_factor_universal",
+      "subtype": "Обновление не того агрегата",
+      "summary": "Успешный кейс ошибочно увеличивает счётчик ошибок.",
+      "target_line": 27,
+      "change_note": "boolean flag default flipped"
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "task_id": "Calculator-Python-FastAPI",
+  "project_name": "MyCalculator",
+  "generated_at": "2026-04-22T15:19:31.016870+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "mode": "llm",
+    "llm_enabled": true,
+    "max_tests_per_operation": 2,
+    "repair_attempts": 2
+  },
+  "inputs": {
+    "api_specification": "D:\\ITMO\\2.2\\semantic-test-generation\\datasets\\consolidated_projects\\Calculator-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "D:\\ITMO\\2.2\\semantic-test-generation\\datasets\\consolidated_projects\\Calculator-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "D:\\ITMO\\2.2\\semantic-test-generation\\datasets\\consolidated_projects\\Calculator-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – MyCalculator API (FastAPI)**  \n\n| ID | Test Name | Method & Path | Request (JSON) | Expected HTTP Status | Semantic Assertions |\n|----|-----------|---------------|----------------|----------------------|----------------------|\n| **T01** | Simple addition (happy path) | POST /calculator | `{ \"expression\": \"1 + 2\" }` | 200 | • `result` exists and is a **string**.<br>• `result == \"3\"` (exact string match). |\n| **T02** | Operator precedence (× before +) | POST /calculator | `{ \"expression\": \"1 + 2 * 3\" }` | 200 | • `result == \"7\"` (2 × 3 evaluated first). |\n| **T03** | Parentheses override precedence | POST /calculator | `{ \"expression\": \"(1 + 2) * 3\" }` | 200 | • `result == \"9\"` (parentheses force addition first). |\n| **T04** | Floating‑point arithmetic | POST /calculator | `{ \"expression\": \"10 / 4\" }` | 200 | • `result` is a string representing a decimal number.<br>• `float(result) == 2.5` (allow minor formatting differences, e.g., `\"2.5\"`). |\n| **T05** | Large integer handling (boundary) | POST /calculator | `{ \"expression\": \"999999999 * 999999999\" }` | 200 | • `result` is a string.<br>• `int(result) == 999999998000000001` (no overflow, exact integer). |\n| **T06** | Division by zero → invalid | POST /calculator | `{ \"expression\": \"5 / 0\" }` | 400 | • Response body may contain an error message, but **must not** contain a `result` field.<br>• Error message indicates “division by zero” or “invalid expression”. |\n| **T07** | Syntax error (double operator) | POST /calculator | `{ \"expression\": \"2 ++ 2\" }` | 400 | • No `result` field.<br>• Error description mentions “invalid syntax”. |\n| **T08** | Empty expression | POST /calculator | `{ \"expression\": \"\" }` | 400 | • No `result` field.<br>• Error indicates “expression required” or “invalid input”. |\n| **T09** | Idempotent evaluation (repeat request) | POST /calculator | `{ \"expression\": \"7 - 3 * 2\" }` | 200 (both calls) | • First call returns `result == \"- -?`? Wait compute: 7 - (3*2)=1 → `result == \"1\"`.<br>• Second identical call returns the **same** string `\"1\"`.<br>• No state change on the server (stateless). |\n| **T10** | Whitespace tolerance | POST /calculator | `{ \"expression\": \"   4    +\\t5   \" }` | 200 | • `result == \"9\"` (extra spaces/tabs ignored). |\n\n### Notes & Execution Guidance\n* **Unique test identities** – The API is stateless; no persistent resources are created, so collisions are impossible. If the implementation later adds session‑level caching, the idempotency test (T09) will still verify deterministic output.\n* **Payload realism** – All expressions are syntactically valid according to typical arithmetic grammar and respect the service’s documented constraints (string field, non‑empty for success).\n* **Semantic focus** – Assertions go beyond status codes: they verify correct numeric evaluation, type of the `result` field, proper handling of error cases, and that the service does not leak internal state.\n* **Boundary considerations** – T05 checks that the service can handle numbers near the 64‑bit integer limit without overflow; adjust the value if the implementation uses arbitrary‑precision arithmetic.\n* **Error‑message flexibility** – Tests that expect 400 do **not** enforce a specific error‑message string, only that a `result` field is absent and the status is 400, keeping the suite robust to localisation or wording changes.",
+    "critique_text": "**1) Strengths**  \n- The plan covers the core happy‑path arithmetic cases (addition, precedence, parentheses, floating‑point, large integers).  \n- It validates that the `result` field is a **string** and that error responses do **not** contain a `result`.  \n- Idempotency (T09) and whitespace tolerance (T10) are explicitly checked, showing awareness of statelessness.  \n- The “error‑message flexibility” note keeps the suite robust to localisation.  \n\n**2) High‑risk gaps** – issues that can cause false‑passes, security holes, or outright failures of the API contract.\n\n| Gap | Why it’s critical | Affected test(s) / missing |\n|-----|-------------------|---------------------------|\n| **Missing required‑field validation** – request without the `expression` key or with a `null` value. | The OpenAPI spec marks the whole request body as required, but the plan never tests the *field* requirement. A server that silently accepts an empty body would pass the current suite. | No test. |\n| **Invalid JSON payload** – malformed JSON, wrong content‑type, or empty body. | FastAPI will return `422` or `400` before hitting business logic. If the service returns a generic 200 with a garbage result, the bug would be missed. | No test. |\n| **Unsupported operators / characters** – e.g. `2 ^ 3`, `5 % 2`, letters, or other symbols. | The calculator must reject anything outside the defined grammar. Accepting them could lead to code‑injection or undefined behaviour. | No test. |\n| **Method validation** – using GET/PUT/DELETE on `/calculator`. | The endpoint is POST‑only; a mis‑configured router could expose the logic on other verbs. | No test. |\n| **Response schema enforcement** – extra fields, wrong data types, missing `Content‑Type: application/json`. | Clients rely on a strict contract; extra fields may leak internal info, wrong types break downstream parsers. | No test. |\n| **T09 typo / ambiguous expectation** – the “result == \\\"- -?\\\"” comment is nonsensical and leaves the test undefined. | An ambiguous test can be implemented incorrectly, giving a false‑positive. | T09. |\n| **Security / injection** – expression containing code‑like strings (`__import__('os')`, `os.system('rm -rf /')`). | If the evaluator uses `eval` or similar, this could be catastrophic. | No test. |\n| **Division‑by‑zero handling** – only checks status 400, but does not verify that the error body follows a consistent schema (e.g., `{ \"error\": \"...\"} `). | Inconsistent error payloads make client error‑handling brittle. | T06 only checks absence of `result`. |\n| **Missing test for numeric overflow beyond arbitrary‑precision** – extremely large numbers (hundreds of digits). | If the implementation falls back to 64‑bit ints, overflow will occur silently for inputs larger than T05. | No test. |\n\n**3) Medium‑risk gaps** – important for robustness, but less likely to cause immediate functional failure.\n\n| Gap | Reason it matters | Suggested test IDs |\n|-----|-------------------|--------------------|\n| **Negative numbers & unary minus** (e.g., `-5 + 3`). | Unary operators are common; missing support could break simple use‑cases. | T11. |\n| **Deeply nested parentheses** (e.g., `(((1+2)*3)-4)/5`). | Stack‑overflow or recursion limits could be hit. | T12. |\n| **Whitespace variations** – newlines, Unicode spaces, mixed line‑breaks. | Real‑world clients may send multi‑line expressions. | T13. |\n| **Floating‑point rounding / repeating decimals** (e.g., `1/3`). | Need to define how many decimal places are returned and ensure deterministic formatting. | T14. |\n| **Expression length limit** – very long strings (e.g., 10 KB). | Could trigger request‑size limits or performance degradation. | T15. |\n| **Concurrent requests** – two or more requests with the same expression sent simultaneously. | Verifies statelessness under load and that no race conditions affect the result. | T16. |\n| **Non‑string `expression` type** – sending a number (`{ \"expression\": 123 }`). | The schema says string; the server must reject other JSON types. | T17. |\n| **Missing or extra fields in response** – ensure only `result` (or `error`) is present. | Prevents accidental leakage of internal state. | T18. |\n| **HTTP status for unsupported media type** – sending `Content-Type: text/plain`. | Should return 415 or 400 per FastAPI defaults. | T19. |\n| **Cache‑control / ETag headers** – verify that the API does not unintentionally cache results. | Guarantees true idempotency for clients behind proxies. | T20. |\n\n**4) Actionable fixes** – concrete additions/changes to the test plan.\n\n| Fix | Description | Example test definition |\n|-----|-------------|--------------------------|\n| **Add required‑field test** | Verify 400 when `expression` key is missing or null. | **T11** – POST `/calculator` with `{}` → 400, no `result`. |\n| **Add malformed‑JSON test** | Send invalid JSON body; expect 400/422. | **T12** – POST `/calculator` with body `\"{ expression: 1+2 }\"` (no quotes) → 400. |\n| **Add unsupported‑operator test** | Ensure operators other than `+ - * /` are rejected. | **T13** – `{ \"expression\": \"2 ^ 3\" }` → 400, error mentions “unsupported operator”. |\n| **Add method‑validation test** | Call endpoint with GET (or DELETE) and expect 405. | **T14** – GET `/calculator` → 405. |\n| **Add response‑schema test** | Verify `Content‑Type` header and that only expected fields are present. | **T15** – Successful call, assert `Content-Type: application/json` and response keys = {`result`}. |\n| **Correct T09** | Replace the ambiguous comment with a clear expectation. | **T09 (revised)** – Expression `\"7 - 3 * 2\"` → 200, `result == \"1\"` on both calls. |\n| **Add security‑injection test** | Send a malicious string and expect 400. | **T16** – `{ \"expression\": \"__import__('os').system('rm -rf /')\" }` → 400. |\n| **Add large‑number overflow test** | Use a >100‑digit integer multiplication to confirm arbitrary‑precision handling. | **T17** – `{ \"expression\": \"9\"*50 + \" * \" + \"9\"*50 }` → 200, result length > 100 digits, no overflow error. |\n| **Add negative‑number test** | Verify unary minus handling. | **T18** – `{ \"expression\": \"-5 + 3\" }` → 200, `result == \"-2\"`. |\n| **Add deep‑nesting test** | Expression with 10+ nested parentheses. | **T19** – `{ \"expression\": \"((((((1+1))))))\" }` → 200, `result == \"2\"`. |\n| **Add whitespace‑variant test** | Include newline and Unicode space (`\\u00A0`). | **T20** – `{ \"expression\": \"4\\u00A0+\\n5\" }` → 200, `result == \"9\"`. |\n| **Add repeating‑decimal test** | Define formatting rule (e.g., 6 decimal places). | **T21** – `{ \"expression\": \"1 / 3\" }` → 200, `result` matches regex `^\\d+\\.\\d{6}$` (or at least `\"0.333333\"`). |\n| **Add expression‑length limit test** | Send a 10 KB expression; expect 400 or 413. | **T22** – `{ \"expression\": \"1+\" * 5000 }` → 400 (or 413). |\n| **Add non‑string type test** | Send number instead of string. | **T23** – `{ \"expression\": 123 }` → 400. |\n| **Add content‑type mismatch test** | Send `Content-Type: text/plain`. | **T24** – POST with body `\"expression=1+2\"` and header `text/plain` → 415 or 400. |\n| **Add concurrent‑request test** | Fire 20 parallel identical requests; verify all return same result and no errors. | **T25** – Use threading/async; assert all responses `200` and `result == \"7\"` for `\"1+2*3\"`. |\n| **Add cache‑control test** | Verify that `Cache-Control: no-store` (or similar) is present. | **T26** – Successful response header includes `Cache-Control: no-store`. |\n\n**Implementation tip:**  \n- Group tests by *happy path*, *validation errors*, *security*, and *non‑functional* categories.  \n- Use a data‑driven test runner (e.g., pytest parametrization) so new cases can be added without duplicating boilerplate.  \n- For high‑risk tests, add explicit assertions on the **error payload schema** (e.g., `{ \"error\": \"<msg>\" }`) to guarantee consistency across the API.  \n\nBy filling the high‑risk gaps first (required field, malformed JSON, unsupported operators, method validation, response schema, and fixing T09), the test suite will reliably catch contract violations and security regressions. The medium‑risk additions then broaden coverage to realistic client usage and future‑proof the service against scaling or precision issues.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "simple_addition",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "positive",
+          "focus": "verify correct evaluation of a basic addition expression",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "expression": "1 + 2"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert content_type == 'application/json'",
+            "assert isinstance(data.get('result'), str)",
+            "assert data['result'] == '3'"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "missing_expression_field",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "negative",
+          "focus": "ensure request without the required 'expression' key is rejected",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {}
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'result' not in data"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "malformed_json_payload",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "negative",
+          "focus": "reject invalid JSON syntax before processing",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": "{ expression: 1+2 }"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'result' not in data"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "unsupported_operator",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "negative",
+          "focus": "reject expressions containing operators outside the allowed set (+, -, *, /)",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "expression": "2 ^ 3"
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'result' not in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "method_not_allowed_get",
+          "method": "GET",
+          "path": "/calculator",
+          "scenario_kind": "negative",
+          "focus": "verify that only POST is accepted on the endpoint",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            405
+          ],
+          "assertions": [
+            "assert response.status_code == 405"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "unsupported_media_type",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "negative",
+          "focus": "reject requests with a non‑JSON Content‑Type",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain"
+            },
+            "cookies": {},
+            "body": "expression=1+2"
+          },
+          "expected_status": [
+            400,
+            415,
+            422
+          ],
+          "assertions": [
+            "assert response.status_code in (415, 400)"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "code_injection_attempt",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "positive",
+          "focus": "ensure that potentially malicious code strings are not evaluated",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "expression": "__import__('os').system('rm -rf /')"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert 'result' not in data"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "large_integer_arbitrary_precision",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "positive",
+          "focus": "verify correct handling of very large integer multiplication without overflow",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "expression": "999999999999999999 * 999999999999999999"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert isinstance(data.get('result'), str)",
+            "assert int(data['result']) == 999999999999999999 * 999999999999999999"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "unary_minus_handling",
+          "method": "POST",
+          "path": "/calculator",
+          "scenario_kind": "positive",
+          "focus": "confirm that expressions with a leading unary minus are evaluated correctly",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "expression": "-5 + 3"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert data['result'] == '-2'"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "D:\\ITMO\\2.2\\semantic-test-generation\\datasets\\consolidated_projects\\Calculator-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

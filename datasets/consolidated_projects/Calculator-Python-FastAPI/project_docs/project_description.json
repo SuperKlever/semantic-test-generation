@@ -1,0 +1,12 @@
+{
+  "task_id": "Calculator-Python-FastAPI",
+  "env_id": "Python-FastAPI",
+  "short_description": "The server, named MyCalculator, is designed to perform simple arithmetic calculations based on user input. It exposes a single API endpoint at the path \"/calculator\" which accepts HTTP POST requests. The request to this endpoint must include a JSON object in the request body with a single property named \"expression\". This property should be a string representing an arithmetic expression, such as \"1 + 2*3\". The server processes this expression and returns the result in a JSON format. The response will contain an object with a property named \"result\", which is a string representing the calculated outcome of the expression, for example, \"7\". If the input expression is invalid, the server responds with a status code of 400, indicating an invalid input error.",
+  "short_description_sources": {
+    "text_specification": "\nThe server, named MyCalculator, is designed to perform simple arithmetic calculations based on user input. It exposes a single API endpoint at the path \"/calculator\" which accepts HTTP POST requests. The request to this endpoint must include a JSON object in the request body with a single property named \"expression\". This property should be a string representing an arithmetic expression, such as \"1 + 2*3\". The server processes this expression and returns the result in a JSON format. The response will contain an object with a property named \"result\", which is a string representing the calculated outcome of the expression, for example, \"7\". If the input expression is invalid, the server responds with a status code of 400, indicating an invalid input error.\n",
+    "scenario_instructions": ""
+  },
+  "extended_description": "Проект — сервер MyCalculator, предназначенный для выполнения простых арифметических вычислений по запросу пользователя. Предоставляет один API‑endpoint «/calculator» (HTTP POST), принимает JSON‑объект с полем \"expression\" (строка) и возвращает JSON‑объект с полем \"result\" (строка) с результатом вычисления. При недопустимом выражении сервер отвечает статусом 400.",
+  "extended_description_source": "generated_specs_v2.project_description",
+  "generated_at": "2026-04-09T18:12:25.830773+00:00"
+}

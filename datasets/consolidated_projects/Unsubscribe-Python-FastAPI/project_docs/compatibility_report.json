@@ -1,0 +1,12 @@
+{
+  "project": "Unsubscribe-Python-FastAPI",
+  "generated_at": "2026-04-22T16:54:58.786882+00:00",
+  "enabled": true,
+  "status": "ok",
+  "python_executable": "C:\\Users\\selik\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+  "checks": [],
+  "applied_fixes": [],
+  "blockers": [],
+  "runtime_shims": [],
+  "report_path": "D:\\ITMO\\2.2\\semantic-test-generation\\datasets\\consolidated_projects\\Unsubscribe-Python-FastAPI\\project_docs\\compatibility_report.json"
+}

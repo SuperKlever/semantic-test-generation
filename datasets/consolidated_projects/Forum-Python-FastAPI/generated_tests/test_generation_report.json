@@ -1,0 +1,265 @@
+﻿{
+  "task_id": "Forum-Python-FastAPI",
+  "project_name": "MyForum",
+  "generated_at": "2026-04-22T10:27:14.050399+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Forum-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Forum-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Forum-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – MyForum FastAPI Service**  \n*All tests are written to be repeatable; unique identifiers (UUID‑based usernames/content) prevent state collisions.*\n\n| ID | Name | Method & Path | Request Data (path / query / headers / body) | Expected HTTP(s) | Semantic Assertions |\n|----|------|---------------|----------------------------------------------|-------------------|----------------------|\n| **T01** | **Create‑Message‑Happy** | POST /messages | **Headers:** `Content-Type: application/json` <br> **Body:** `{ \"username\": \"user‑{{uuid4}}\", \"content\": \"Hello from {{timestamp}}!\" }` | 200 | • Response body (if any) is ignored – focus on side‑effect.<br>• A subsequent GET (see T02) must contain this exact `<div>`/`<p>` (or whatever HTML wrapper the service uses) with the posted content and username.<br>• Message timestamp recorded by server is later than the request timestamp. |\n| **T02** | **Get‑Default‑Includes‑New** | GET /messages | **Query:** none (defaults: `limit=10`, `offset=0`, `sort=desc`) | 200 (text/html) | • Returned HTML contains the message created in T01.<br>• Order: newest message appears **first** (top of HTML) because default `sort=desc`.<br>• Number of `<message>` blocks ≤ 10. |\n| **T03** | **Pagination‑Limits‑Edge** | GET /messages | **Query:** `limit=0&offset=0` | 200 (text/html) | • HTML body is empty (no message blocks).<br>• Server does **not** error on `limit=0`. |\n| **T04** | **Pagination‑Large‑Limit‑Offset** | GET /messages | **Query:** `limit=100&offset=0` | 200 (text/html) | • All messages stored so far (including those from previous tests) are returned, up to the actual count (≤100).<br>• No duplication or truncation beyond the stored set. |\n| **T05** | **Sorting‑Ascending** | GET /messages | **Query:** `sort=ASC&limit=5` | 200 (text/html) | • The 5 oldest messages appear **first** (top of HTML).<br>• Verify that the timestamp of each successive block is ≥ previous block’s timestamp. |\n| **T06** | **Create‑Message‑Missing‑Content** | POST /messages | **Headers:** `Content-Type: application/json` <br> **Body:** `{ \"username\": \"user‑{{uuid4}}\" }` | 400 | • Error response contains a JSON or plain‑text message indicating “content is required”. |\n| **T07** | **Create‑Message‑Empty‑Content** | POST /messages | **Headers:** `Content-Type: application/json` <br> **Body:** `{ \"username\": \"user‑{{uuid4}}\", \"content\": \"\" }` | 400 | • Server rejects empty strings as invalid message bodies.<br>• Error payload mentions “content must not be empty”. |\n| **T08** | **Create‑Message‑Excessive‑Length** | POST /messages | **Headers:** `Content-Type: application/json` <br> **Body:** `{ \"username\": \"user‑{{uuid4}}\", \"content\": \"{{'A' * 6000}}\" }` | 400 | • Service enforces a reasonable max length (e.g., ≤ 5000 chars).<br>• Error indicates “content exceeds maximum length”. |\n| **T09** | **Idempotent‑Duplicate‑Posts** | POST /messages (twice) | **Headers:** `Content-Type: application/json` <br> **Body (both calls):** `{ \"username\": \"dup‑{{uuid4}}\", \"content\": \"Repeated message {{timestamp}}\" }` | 200 for each | • After the two calls, a GET with sufficient `limit` must contain **two distinct** message entries (different internal IDs or timestamps).<br>• No deduplication occurs; order respects creation time (second entry appears after first when `sort=ASC`). |\n| **T10** | **HTML‑Escaping‑Safety** | POST /messages | **Headers:** `Content-Type: application/json` <br> **Body:** `{ \"username\": \"xss‑{{uuid4}}\", \"content\": \"<script>alert('x')</script>\" }` | 200 | • Subsequent GET returns HTML where the `<script>` tags are **escaped** (e.g., `&lt;script&gt;`) rather than executed.<br>• Confirms server does not reflect raw HTML, preventing XSS. |\n\n### Execution Flow (Stateful)\n\n1. **T01** creates a unique message.  \n2. **T02** validates that the created message appears in the default list and respects default sorting.  \n3. **T03‑T05** probe pagination and sorting without affecting prior state.  \n4. **T06‑T08** verify input validation (missing, empty, oversized).  \n5. **T09** confirms that posting identical payloads yields separate records (idempotency check).  \n6. **T10** ensures output sanitisation for security.\n\nAll tests can be run repeatedly; UUID‑based usernames/content guarantee isolation. Assertions focus on **semantic correctness** (presence, order, validation messages, safety) rather than merely HTTP status codes.",
+    "critique_text": "**Draft Test Plan – MyForum FastAPI Service**  \n*Critical review for gaps that could let defects slip through.*\n\n---\n\n## 1) Strengths\n| What the plan does well | Why it matters |\n|--------------------------|----------------|\n| **State‑isolation via UUIDs** – every username/content is unique, preventing cross‑test contamination. | Guarantees repeatability on a shared test environment. |\n| **Clear “Semantic Assertions”** – each test states *what* must be true (presence, order, escaping) instead of only checking status codes. | Drives verification of business‑level behaviour. |\n| **Logical execution flow** – happy‑path creation (T01) → verification (T02) → edge‑case probing (T03‑T05) → validation (T06‑T08) → idempotency (T09) → security (T10). | Makes the suite easy to follow and to run in a single session. |\n| **Coverage of the three main failure modes** – missing field, empty field, oversized payload (T06‑T08). | Addresses the only explicit error response (400) defined in the OpenAPI spec. |\n| **In‑line templating ({{uuid4}}, {{timestamp}})** – removes hard‑coded data and keeps tests deterministic. | Reduces maintenance overhead. |\n\n---\n\n## 2) High‑Risk Gaps  \n| Gap | Affected Test IDs / Missing Tests | Why it is high risk |\n|-----|-----------------------------------|----------------------|\n| **Missing validation of required `username` field** – the schema defines `username` but no test checks its absence. | **Add T11** (POST without `username`). | If the server silently accepts a missing username, downstream logic (e.g., HTML rendering) could break or expose security issues. |\n| **No tests for malformed query parameters** – negative/zero/over‑large `limit`, negative `offset`, non‑numeric values, unsupported `sort` values. | **Add T12‑T16** (e.g., `limit=-5`, `offset=-1`, `limit=abc`, `sort=invalid`). | Bad input could cause 500 errors, SQL injection vectors, or undefined behaviour. |\n| **Content‑Type header handling is unchecked** – what happens if `Content-Type` is missing, wrong, or `Accept` header is set to something other than `text/html`? | **Add T17** (POST without `Content-Type`), **T18** (POST with `text/plain`), **T19** (GET with `Accept: application/json`). | FastAPI will automatically reject mismatched media types; missing tests may let a regression slip (e.g., defaulting to HTML when JSON is expected). |\n| **No test for `limit` exceeding a possible server‑side maximum** – many APIs cap `limit` (e.g., 200). | **Add T20** (`limit=1000`). | If the cap is removed or mis‑implemented, the service could exhaust memory or degrade performance. |\n| **Absence of concurrency / race‑condition testing** – simultaneous POSTs could cause duplicate IDs, lost writes, or ordering anomalies. | **Add T21** (run 50 parallel POSTs). | Concurrency bugs are notoriously hard to catch manually; they can surface in production under load. |\n| **No verification of response `Content-Type` header for GET** – spec says `text/html`, but the plan never asserts it. | **Add assertion to T02‑T05** (verify `Content-Type: text/html`). | A wrong content type can break client rendering and violate the OpenAPI contract. |\n| **Missing test for large `offset` beyond the total message count** – should return empty list, not error or wrap‑around. | **Add T22** (`offset=9999`). | Guarantees graceful handling of out‑of‑range pagination. |\n| **No test for handling of additional/unknown fields in POST body** – spec does not forbid extra properties. | **Add T23** (POST with extra `\"foo\": \"bar\"`). | Server may reject unknown fields (400) or silently ignore them; both behaviours need to be defined. |\n| **No test for HTML structure compliance** – the plan only checks for presence of strings, not that the HTML is well‑formed (e.g., proper `<div class=\"message\">`). | **Add T24** (parse response with an HTML parser and assert required elements). | Malformed HTML can break browsers and security filters. |\n\n---\n\n## 3) Medium‑Risk Gaps  \n| Gap | Affected Test IDs / Missing Tests | Why it matters (medium risk) |\n|-----|-----------------------------------|------------------------------|\n| **Case‑sensitivity of `sort` parameter** – spec enumerates `ASC`/`DESC` but does not state if `asc`/`desc` are accepted. | **Add T25** (`sort=asc`). | Inconsistent handling could cause subtle client bugs. |\n| **Default parameter verification** – T02 assumes defaults but never explicitly asserts that `limit=10`, `offset=0`, `sort=desc` are applied when omitted. | **Add explicit assertions to T02** (check count ≤10, order desc). | Guarantees contract compliance for clients that rely on defaults. |\n| **Missing check for server‑generated timestamps format** – T01 expects “timestamp later than request”, but format is unspecified. | **Add T26** (validate ISO‑8601 format). | Incorrect timestamp format can break downstream processing. |\n| **No test for handling of Unicode / non‑ASCII characters** – content may contain emojis or Cyrillic text. | **Add T27** (POST with `\"content\": \"Привет 🌟\"`). | Unicode bugs often appear only under international input. |\n| **No test for empty result set when there are *no* messages at all** – after a fresh DB, GET should return empty HTML, not a 500 or placeholder. | **Add T28** (run GET on a clean DB). | Confirms graceful handling of an empty forum. |\n| **No test for rate‑limiting or throttling** – if the service implements it, the plan never triggers it. | **Add T29** (burst 200 POSTs). | Prevents hidden DoS vulnerabilities. |\n| **No verification of HTTP caching headers** – `Cache-Control`, `ETag` may be required for GET. | **Add T30** (assert caching headers). | Missing caching can degrade performance. |\n| **No test for POST response body** – spec does not define a body, but implementation may return JSON with the created ID. | **Add T31** (capture and assert response body is empty or matches spec). | Detects accidental leakage of internal data. |\n\n---\n\n## 4) Actionable Fixes  \n\n| Fix # | What to do | Tests to add / modify | Priority |\n|------|------------|-----------------------|----------|\n| **F1** | Add validation for missing `username`. | **T11** – POST without `username` → expect **400** with message “username is required”. | High |\n| **F2** | Add malformed query‑parameter tests. | **T12** – `limit=-5`; **T13** – `offset=-1`; **T14** – `limit=abc`; **T15** – `sort=invalid`; **T16** – `sort=` (empty). All → **400** (or **422** if FastAPI validation). | High |\n| **F3** | Verify `Content-Type` handling on POST and `Accept` handling on GET. | **T17** – POST without `Content-Type`; **T18** – POST with `text/plain`; **T19** – GET with `Accept: application/json`. Expected → **415** (unsupported media type) or **406** (not acceptable). | High |\n| **F4** | Test server‑side `limit` cap. | **T20** – `limit=1000`; expect **200** with at most the server‑defined max (e.g., 200) and a warning header if any. | High |\n| **F5** | Add concurrency stress test. | **T21** – spawn 50 parallel POSTs (unique payloads). After completion, GET with `limit=50` must contain all 50 distinct messages, ordered by creation time. | High |\n| **F6** | Assert `Content-Type: text/html` on all GET responses. | Extend **T02‑T05** (and any new GET tests) with header assertion. | High |\n| **F7** | Test pagination beyond data range. | **T22** – `offset=9999` (or > total count). Expect **200** with empty HTML body. | High |\n| **F8** | Verify handling of unknown fields in POST. | **T23** – POST with extra `\"foo\":\"bar\"`; expect **200** (ignore) or **400** (reject) – document expected behaviour. | Medium |\n| **F9** | Validate HTML structure. | **T24** – parse GET response with an HTML parser (BeautifulSoup) and assert presence of a container element (e.g., `<div class=\"message\">`) for each message, and that each contains a `<span class=\"username\">` and `<p class=\"content\">`. | Medium |\n| **F10** | Add case‑sensitivity test for `sort`. | **T25** – `sort=asc` (lowercase). Expect **200** with same semantics as `ASC`. | Medium |\n| **F11** | Explicitly assert default parameters. | Update **T02** to check that the number of returned messages ≤ 10, that the first message is the most recent, and that the request URL contains no query string. | Medium |\n| **F12** | Verify timestamp format and monotonicity. | **T26** – after POST, GET the message and assert the timestamp attribute matches ISO‑8601 (`YYYY-MM-DDTHH:MM:SSZ`) and is ≥ request time. | Medium |\n| **F13** | Add Unicode content test. | **T27** – POST with Cyrillic + emoji; GET must return the same characters correctly escaped/encoded. | Medium |\n| **F14** | Test empty‑forum scenario. | **T28** – reset DB, then GET → empty HTML (no message blocks). | Medium |\n| **F15** | Add rate‑limit / throttling test. | **T29** – burst 200 POSTs within 1 s; expect either all **200** or a subset **429 Too Many Requests** if throttling is implemented. Document expected behaviour. | Low |\n| **F16** | Verify caching headers on GET. | **T30** – GET → assert presence of `Cache-Control: public, max-age=...` and optional `ETag`. | Low |\n| **F17** | Clarify POST response body expectations. | **T31** – capture POST response; assert body is empty **or** matches documented JSON (e.g., `{ \"id\": <int> }`). | Low |\n\n---\n\n### Quick Checklist for Immediate Implementation\n1. **Add missing‑field tests** (F1, F2, F3).  \n2. **Add header assertions** to existing GET tests (F6).  \n3. **Create a “clean‑DB” fixture** to run T28 and to guarantee isolation for concurrency test (F5).  \n4. **Introduce an HTML‑parser helper** for T24 and to replace string‑contains checks in T02‑T05.  \n5. **Document expected behaviours** for ambiguous cases (e.g., unknown fields, duplicate posts) so that test failures are meaningful.\n\nBy plugging these high‑ and medium‑risk gaps, the test suite will move from “covers the happy path and a few validations” to a **robust, contract‑driven verification** that catches input‑validation bugs, API‑contract violations, security regressions, and performance‑related failures before they reach production.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "create_message_happy",
+          "method": "POST",
+          "path": "/messages",
+          "scenario_kind": "positive",
+          "focus": "Create a new message with valid data",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME__",
+              "content": "__UNIQUE_CONTENT__"
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') is None or response.headers.get('Content-Type') == ''",
+            "assert response.text == '' or response.text is None"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "get_default_includes_new",
+          "method": "GET",
+          "path": "/messages",
+          "scenario_kind": "positive",
+          "focus": "Verify the newly created message appears in the default list",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/html')"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "create_message_missing_content",
+          "method": "POST",
+          "path": "/messages",
+          "scenario_kind": "negative",
+          "focus": "Reject creation when content field is absent",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME2__"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.status_code < 500"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "create_message_missing_username",
+          "method": "POST",
+          "path": "/messages",
+          "scenario_kind": "negative",
+          "focus": "Reject creation when username field is absent",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "content": "Message without username"
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.status_code < 500"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "get_pagination_limit_zero",
+          "method": "GET",
+          "path": "/messages",
+          "scenario_kind": "positive",
+          "focus": "Handle limit=0 gracefully returning empty body",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "limit": "0"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/html')",
+            "assert data.strip() == ''"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "get_sort_ascending",
+          "method": "GET",
+          "path": "/messages",
+          "scenario_kind": "positive",
+          "focus": "Return messages ordered from oldest to newest when sort=ASC",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "sort": "ASC",
+              "limit": "5"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert content_type.startswith('text/html')",
+            "assert data.count('class=\"message\"') <= 5"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "get_malformed_limit_nonnumeric",
+          "method": "GET",
+          "path": "/messages",
+          "scenario_kind": "negative",
+          "focus": "Reject non‑numeric limit parameter",
+          "request": {
+            "path_parameters": {},
+            "query": {
+              "limit": "abc"
+            },
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            422
+          ],
+          "assertions": [
+            "assert response.status_code < 500"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "post_extra_field",
+          "method": "POST",
+          "path": "/messages",
+          "scenario_kind": "negative",
+          "focus": "Accept payload with unknown extra fields (should ignore them)",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "username": "__UNIQUE_USERNAME3__",
+              "content": "Message with extra field",
+              "extra": "unexpected"
+            }
+          },
+          "expected_status": [
+            200,
+            201,
+            204,
+            400,
+            422
+          ],
+          "assertions": [
+            "assert isinstance(data, dict) or data is None"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "get_accept_not_html",
+          "method": "GET",
+          "path": "/messages",
+          "scenario_kind": "positive",
+          "focus": "Return 406 when client requests a non‑HTML representation",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Accept": "application/json"
+            },
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code < 500"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Forum-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

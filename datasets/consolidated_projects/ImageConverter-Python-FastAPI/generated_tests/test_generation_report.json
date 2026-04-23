@@ -1,0 +1,329 @@
+﻿{
+  "task_id": "ImageConverter-Python-FastAPI",
+  "project_name": "GIF Creator API",
+  "generated_at": "2026-04-22T10:33:48.339686+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\ImageConverter-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\ImageConverter-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\ImageConverter-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**GIF Creator API – Semantic Test Plan**  \n*FastAPI implementation, endpoint `POST /create-gif`*  \n\n| ID | Short name | Method & Path | Concrete request (multipart/form‑data) | Expected HTTP(s) | Semantic assertions |\n|----|------------|---------------|----------------------------------------|------------------|----------------------|\n| **T01** | Happy‑Path‑Full | POST `/create-gif` | - **images**: `imgA.png`, `imgB.png`, `imgC.png` (3 × valid PNG, 100 KB each) <br> - **targetSize**: `200x200` <br> - **delay**: `100` <br> - **appendReverted**: `true` | 200 | • `Content‑Type: image/gif` <br>• Response body is non‑empty binary (`len > 0`) <br>• GIF header `GIF89a` present <br>• Image dimensions = 200 × 200 pixels <br>• Frame count = 6 (original 3 + reversed 3) <br>• Per‑frame delay = 100 ms (check Graphic Control Extension block) <br>• Frame order = A, B, C, C, B, A |\n| **T02** | Single‑Image‑No‑Revert | POST `/create-gif` | - **images**: `single.png` (valid PNG, 80 KB) <br> - **targetSize**: `500x500` <br> - **delay**: *omitted* (defaults to 10) <br> - **appendReverted**: `false` | 200 | • GIF dimensions = 500 × 500 <br>• Exactly 1 frame <br>• Frame delay = 10 ms (default) <br>• No duplicate frames |\n| **T03** | Max‑Images‑Boundary | POST `/create-gif` | - **images**: `img0.png … img19.png` (20 × valid PNG, each ≤ 150 KB) <br> - **targetSize**: `300x300` <br> - **delay**: `20` <br> - **appendReverted**: `false` | 200 | • GIF dimensions = 300 × 300 <br>• Frame count = 20 (service accepts the upper‑boundary payload) <br>• Each frame delay = 20 ms <br>• Binary size reasonable (≈ 20 × frame‑size) |\n| **T04** | Bad‑TargetSize‑Format | POST `/create-gif` | - **images**: `imgA.png` <br> - **targetSize**: `500by500` (invalid) <br> - **delay**: `50` <br> - **appendReverted**: `false` | 400 | • JSON body `{ \"error\": \"...targetSize...\" }` <br>• No GIF binary returned |\n| **T05** | Non‑Integer‑Delay | POST `/create-gif` | - **images**: `imgA.png` <br> - **targetSize**: `400x400` <br> - **delay**: `fast` (string) <br> - **appendReverted**: `false` | 400 | • Error message mentions “delay must be an integer” <br>• No GIF binary |\n| **T06** | Negative‑Delay | POST `/create-gif` | - **images**: `imgA.png` <br> - **targetSize**: `400x400` <br> - **delay**: `-30` <br> - **appendReverted**: `false` | 400 | • Error indicates “delay must be non‑negative” |\n| **T07** | Missing‑Images‑Field | POST `/create-gif` | - **targetSize**: `250x250` <br> - **delay**: `30` <br> - **appendReverted**: `true` (no **images** part) | 400 | • Error mentions required field “images” missing |\n| **T08** | Empty‑Images‑Array | POST `/create-gif` | - **images**: *(no file parts, empty array)* <br> - **targetSize**: `250x250` <br> - **delay**: `30` <br> - **appendReverted**: `false` | 400 | • Error states “at least one image must be provided” |\n| **T09** | Unsupported‑File‑Type | POST `/create-gif` | - **images**: `notes.txt` (plain‑text, 1 KB) <br> - **targetSize**: `200x200` <br> - **delay**: `10` <br> - **appendReverted**: `false` | 400 | • Error mentions “unsupported image format” <br>• No GIF binary |\n| **T10** | Idempotent‑Output‑Check | POST `/create-gif` (run twice with identical payload) | - **images**: `imgA.png`, `imgB.png` (same files each run) <br> - **targetSize**: `300x300` <br> - **delay**: `50` <br> - **appendReverted**: `true` | 200 (both calls) | • SHA‑256 hash of the two response bodies is identical → deterministic processing <br>• All assertions from **T01** (frame count = 4, order A‑B‑B‑A) hold for each response |\n\n### General Notes for Implementation\n* **Unique test identities** – store fixture images under a version‑controlled `tests/fixtures/` directory; filenames are static, but each test run uses a fresh temporary multipart builder, avoiding cross‑run state collisions.\n* **Realistic payloads** – PNG files are ≤ 150 KB, dimensions ≥ 100 px, ensuring they pass any internal size checks.\n* **Binary validation** – use a GIF‑parsing library (e.g., `Pillow` or `imageio`) to inspect dimensions, frame count, and per‑frame delay.\n* **Error‑response schema** – assert `Content‑Type: application/json` and that the JSON contains an `error` key with a non‑empty string.\n* **Performance guard** – optional timing assertion (e.g., response ≤ 5 s for ≤ 20 images) can be added but is not a primary semantic check.\n\nThis plan covers the core happy path, boundary conditions, all major validation branches, and a deterministic‑output check, providing high‑value confidence that the GIF Creator API behaves semantically correct.",
+    "critique_text": "**1) Strengths**\n\n- **Clear structure & traceability** – each test has a unique ID, concise name, request description, expected status and semantic assertions.  \n- **Happy‑path coverage** – T01 validates full‑feature processing (reversal, scaling, delay) and checks low‑level GIF internals (header, dimensions, frame order).  \n- **Boundary & validation checks** – T02 (default values), T03 (upper‑boundary image count), T04‑T09 cover malformed `targetSize`, non‑integer/negative delay, missing/empty images, and unsupported file type.  \n- **Determinism check** – T10 confirms that identical payloads produce identical binary output, catching hidden state‑leak bugs.  \n- **Implementation notes** – explicit fixture handling, use of a GIF‑parsing library, and schema validation for error responses give a solid execution baseline.  \n\n**2) High‑risk gaps** *(issues that could let critical bugs slip into production or cause service‑wide failures)*  \n\n| Missing / Weak Test | Why it is high risk | Affected area |\n|---------------------|---------------------|---------------|\n| **T11 – Corrupted image payload** (e.g., truncated PNG) | A corrupted image may trigger an unhandled exception inside the image‑processing library, resulting in a 500 instead of a graceful 400. This can be exploited for denial‑of‑service. | Internal error handling, robustness of image decoding. |\n| **T12 – Missing required `targetSize` field** | The spec marks `targetSize` as required, but no test verifies the API’s response when it is omitted. A missing field could cause a 500 or ambiguous 400. | Request validation layer. |\n| **T13 – Malformed multipart request** (wrong `Content‑Type` header, missing boundary) | FastAPI’s automatic parsing may raise a 500 if the multipart parser crashes. This is a common attack vector. | Request parsing / middleware stability. |\n| **T14 – Payload size / memory‑pressure test** (e.g., 50 MB total upload) | Without a limit test, the service could consume excessive RAM or disk, leading to OOM or throttling of other users. | Resource‑usage safeguards, upload limits. |\n| **T15 – Internal processing failure simulation** (e.g., inject an image that forces the GIF encoder to raise an exception) | Guarantees that the API returns a well‑formed JSON error with status 500 and does not leak stack traces. | Error‑response contract for 500. |\n| **T16 – Negative dimensions in `targetSize`** (e.g., `-200x200`) | The current format check (`500by500`) is covered, but negative numbers are a different validation path that could be missed and cause undefined behaviour. | Parameter validation. |\n\n**3) Medium‑risk gaps** *(important for quality and maintainability but less likely to cause catastrophic failure)*  \n\n| Missing / Weak Test | Reason it matters | Related test IDs |\n|---------------------|-------------------|------------------|\n| **T17 – Acceptable alternative image formats** (JPEG, GIF, BMP) | The spec only says “image”, but implementation may reject non‑PNG formats. Users expecting JPEG support would get 400. | Complementary to T09 (unsupported type). |\n| **T18 – Omitted optional fields** – verify defaults for `delay` and `appendReverted` when they are **not sent at all** (not just omitted value). | Current tests only omit `delay` (T02) but still send the field; missing the field entirely could be handled differently. | Should extend T02. |\n| **T19 – Extreme but valid delay values** (e.g., `0` ms, `10000` ms) | Checks that the service accepts edge‑case timing without overflow or rounding errors. | Extends T06 (negative) and T05 (type). |\n| **T20 – Concurrency / race condition** (multiple parallel POSTs with the same payload) | Detects shared‑state bugs (e.g., temporary file name collisions). | Not covered; complements T10 deterministic check. |\n| **T21 – Response headers** – verify `Cache‑Control`, `Content‑Disposition`, and correct `Content‑Length`. | Clients may rely on these for caching or download handling. | Missing entirely. |\n| **T22 – Empty request body** (no multipart parts at all) | Should return a clear 400 with an error about missing required fields, not a generic 500. | Similar to T07 but more extreme. |\n| **T23 – Extra unexpected fields** (e.g., `foo=bar`) | Ensures the API ignores unknown fields rather than failing or mis‑interpreting them. | Not covered. |\n| **T24 – Large number of frames beyond documented limit** (e.g., 100 images) | Even if the spec does not define a hard limit, the service may have an implicit one; testing beyond 20 checks graceful degradation. | Extends T03. |\n| **T25 – Image dimension mismatch vs. `targetSize`** (source images smaller or larger than target) | Verifies that scaling is performed correctly and that aspect‑ratio handling is as expected. | Not explicitly validated. |\n\n**4) Actionable fixes**\n\n| Fix ID | Description | Test(s) to add / modify | Priority |\n|--------|-------------|------------------------|----------|\n| **F01** | Add **T11 – Corrupted image**: send a truncated PNG (e.g., cut off last 100 bytes). Expect **500** with JSON `{ \"error\": \"...corrupted image...\" }`. | New test ID **T11**. | High |\n| **F02** | Add **T12 – Missing `targetSize`**: omit the field entirely. Expect **400** with error mentioning required field. | New test ID **T12**. | High |\n| **F03** | Add **T13 – Malformed multipart**: send `Content-Type: multipart/form-data` without a boundary or with an invalid boundary. Expect **400** (or **415**) with proper error, never **500**. | New test ID **T13**. | High |\n| **F04** | Add **T14 – Large payload**: upload 50 MB of small PNGs (e.g., 100 KB × 500). Assert response time ≤ 10 s and status **413 Payload Too Large** or **400** with clear message. Also monitor server memory usage in CI. | New test ID **T14**. | High |\n| **F05** | Add **T15 – Simulated internal failure**: use a specially crafted PNG that triggers an exception in Pillow (e.g., an image with an invalid chunk). Expect **500** with JSON error, no stack trace. | New test ID **T15**. | High |\n| **F06** | Add **T16 – Negative dimensions**: `targetSize: -200x200`. Expect **400** with message about non‑negative dimensions. | New test ID **T16**. | High |\n| **F07** | Extend **T02** to also **omit the `delay` field entirely** (not just rely on default). Verify default `10 ms`. Rename original as **T02a** and create **T02b** for omitted field. | Modify T02 / add T02b. | Medium |\n| **F08** | Add **T17 – JPEG & GIF support**: send a mix of PNG, JPEG, and GIF files. Expect successful 200 and correct frame count. | New test ID **T17**. | Medium |\n| **F09** | Add **T18 – Omitted optional fields**: omit both `delay` and `appendReverted`. Verify defaults (`delay=10`, `appendReverted=false`). | New test ID **T18**. | Medium |\n| **F10** | Add **T19 – Edge delay values**: test `delay=0` and `delay=10000`. Verify GIF respects the value (0 ms → no pause, 10 s → long pause). | New test IDs **T19a**, **T19b**. | Medium |\n| **F11** | Add **T20 – Parallel requests**: fire 10 concurrent POSTs with identical payloads. Assert all return 200 and hashes are identical, and no file‑name collisions in server temp dir. | New test ID **T20**. | Medium |\n| **F12** | Add **T21 – Response header validation**: check `Cache-Control: no-store`, correct `Content-Type`, and presence of `Content-Length`. | New test ID **T21**. | Medium |\n| **F13** | Add **T22 – Empty multipart body**: send request with correct `Content-Type` but no parts. Expect **400** with clear error. | New test ID **T22**. | Medium |\n| **F14** | Add **T23 – Unexpected fields**: include an extra field `foo=bar`. Verify API ignores it and still returns 200 (or 400 if strict). Document expected behavior. | New test ID **T23**. | Medium |\n| **F15** | Add **T24 – Exceed documented image count**: send 30 images. Expect either graceful 400 with “too many images” or successful processing with reasonable performance. | New test ID **T24**. | Medium |\n| **F16** | Add **T25 – Scaling correctness**: use source images of varying sizes (e.g., 50 px, 400 px) and verify that each frame in the resulting GIF is exactly `targetSize` (200×200) and that aspect ratio is handled as per spec (center‑crop or stretch – define expectation). | New test ID **T25**. | Medium |\n| **F17** | Document **cleanup verification**: after each test, assert that temporary files/directories on the server are removed (could be done via a health‑check endpoint or log inspection). | Add to test framework, not a separate test ID. | Medium |\n| **F18** | Add **performance guard** to existing T03/T14: assert response time ≤ 5 s for ≤ 20 images and ≤ 10 s for the large‑payload test. | Extend T03, T14. | Medium |\n\nImplementing the above fixes will close the high‑risk validation and robustness holes, broaden coverage of optional/edge‑case behavior, and add confidence that the GIF Creator API behaves correctly under load, malformed input, and concurrent usage.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_full",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "positive",
+          "focus": "Create GIF with multiple images, reversal and scaling.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "images": [
+                "imgA.png",
+                "imgB.png",
+                "imgC.png"
+              ],
+              "targetSize": "200x200",
+              "delay": 100,
+              "appendReverted": true
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'image/gif'"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "single_image_default_delay",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "positive",
+          "focus": "Create GIF from a single image, using default delay and no reversal.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {
+              "images": [
+                "single.png"
+              ],
+              "targetSize": "500x500",
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert response.status_code == 200",
+            "assert response.headers.get('Content-Type') == 'image/gif'"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "missing_targetsize",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Validate error when required field targetSize is omitted.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "images": [
+                "imgA.png"
+              ],
+              "delay": 50,
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data",
+            "assert isinstance(data['error'], str) and data['error']"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "bad_targetsize_format",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Validate error for malformed targetSize value.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "images": [
+                "imgA.png"
+              ],
+              "targetSize": "500by500",
+              "delay": 50,
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "corrupted_image_payload",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Ensure server returns a controlled error for a truncated/corrupted image.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "images": [
+                "corrupt.png"
+              ],
+              "targetSize": "200x200",
+              "delay": 30,
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            400,
+            500
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data",
+            "assert isinstance(data['error'], str) and data['error']"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "large_payload_size",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Verify request is rejected when total upload size exceeds server limits.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "images": [
+                "img1.png",
+                "img2.png",
+                "img3.png",
+                "img4.png",
+                "img5.png",
+                "img6.png",
+                "img7.png",
+                "img8.png",
+                "img9.png",
+                "img10.png",
+                "img11.png",
+                "img12.png",
+                "img13.png",
+                "img14.png",
+                "img15.png",
+                "img16.png",
+                "img17.png",
+                "img18.png",
+                "img19.png",
+                "img20.png",
+                "img21.png",
+                "img22.png",
+                "img23.png",
+                "img24.png",
+                "img25.png",
+                "img26.png",
+                "img27.png",
+                "img28.png",
+                "img29.png",
+                "img30.png",
+                "img31.png",
+                "img32.png",
+                "img33.png",
+                "img34.png",
+                "img35.png",
+                "img36.png",
+                "img37.png",
+                "img38.png",
+                "img39.png",
+                "img40.png",
+                "img41.png",
+                "img42.png",
+                "img43.png",
+                "img44.png",
+                "img45.png",
+                "img46.png",
+                "img47.png",
+                "img48.png",
+                "img49.png",
+                "img50.png"
+              ],
+              "targetSize": "300x300",
+              "delay": 20,
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            413
+          ],
+          "assertions": [
+            "assert response.status_code == 413",
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data",
+            "assert isinstance(data['error'], str) and data['error']"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "malformed_multipart_request",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Ensure server returns a proper error for a multipart request with missing/invalid boundary.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "multipart/form-data"
+            },
+            "cookies": {},
+            "body": {}
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data",
+            "assert isinstance(data['error'], str) and data['error']"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "unsupported_file_type",
+          "method": "POST",
+          "path": "/create-gif",
+          "scenario_kind": "negative",
+          "focus": "Validate rejection of non‑image file uploads.",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "images": [
+                "notes.txt"
+              ],
+              "targetSize": "200x200",
+              "delay": 10,
+              "appendReverted": false
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert response.status_code == 400",
+            "assert response.headers.get('Content-Type') == 'application/json'",
+            "assert 'error' in data"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\ImageConverter-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

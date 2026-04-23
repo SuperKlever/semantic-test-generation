@@ -1,0 +1,253 @@
+﻿{
+  "task_id": "Unsubscribe-Python-FastAPI",
+  "project_name": "UnsubscribeApp",
+  "generated_at": "2026-04-22T11:29:23.865265+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\Unsubscribe-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\Unsubscribe-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\Unsubscribe-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**Semantic Test Plan – UnsubscribeApp `/decideUnsubscribe` (FastAPI)**  \n\n| # | Test ID | Short Name | Method & Path | Concrete Request (Headers / Body) | Expected HTTP Status | Semantic Assertions |\n|---|---------|------------|---------------|-----------------------------------|----------------------|----------------------|\n| 1 | T01 | Happy‑Path Unsubscribe | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body** (raw RFC‑822 message, UTF‑8):<br>```\\nFrom: Alice <alice.{{uid}}@example.com>\\nSubject: Please UNSUBSCRIBE me\\n\\nI would like to stop receiving these mails.\\n```<br>*(`{{uid}}` is a UUID generated per test run to guarantee uniqueness.)* | 200 | • `response.json().email` equals `alice.{{uid}}@example.com` (exact address from **From** header).<br>• `response.json().unsubscribe` is **true** (the word “unsubscribe” appears in subject/body, case‑insensitive). |\n| 2 | T02 | Happy‑Path Keep‑Subscribed | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nFrom: Bob <bob.{{uid}}@example.com>\\nSubject: Re: your newsletter\\n\\nThanks for the info, keep me on the list.\\n``` | 200 | • `email` = `bob.{{uid}}@example.com`.<br>• `unsubscribe` is **false** (no unsubscribe cue in subject or body). |\n| 3 | T03 | Missing From Header | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nSubject: Unsubscribe request\\n\\nPlease remove me.\\n``` | 400 (Bad Request) | • Response body contains an error message indicating that the **From** header is required.<br>• No `email` field is returned. |\n| 4 | T04 | Empty Payload | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**: *(zero‑length string)* | 400 | • Error message mentions “empty request body”. |\n| 5 | T05 | Large Email (≈1 MiB) | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nFrom: Large <large.{{uid}}@example.com>\\nSubject: Feedback\\n\\n{{repeat}}\\n```<br>*`{{repeat}}` = the string “Lorem ipsum …” repeated until the total size ≈ 1 MiB.* | 200 | • `email` = `large.{{uid}}@example.com`.<br>• `unsubscribe` is **false** (no unsubscribe cue).<br>• Processing time stays within reasonable limits (e.g., < 2 s). |\n| 6 | T06 | Non‑UTF‑8 Encoding (ISO‑8859‑1) | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=iso-8859-1`<br>**Body** (bytes encoded ISO‑8859‑1):<br>```\\nFrom: René <rene.{{uid}}@example.com>\\nSubject: Unsubscribe\\n\\nMerci.\\n``` | 400 | • Service rejects unsupported charset with a clear error (“charset iso‑8859‑1 not supported”). |\n| 7 | T07 | Idempotent Re‑Submission | POST `/decideUnsubscribe` (twice, same request) | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nFrom: Idem <idem.{{uid}}@example.com>\\nSubject: Unsubscribe\\n\\nPlease remove me.\\n``` | 200 (both calls) | • Both responses have identical JSON payloads (`email` and `unsubscribe`).<br>• No side‑effects (e.g., no state mutation observable via the API). |\n| 8 | T08 | Header Case‑Insensitivity | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nfRoM: Casey <casey.{{uid}}@example.com>\\nSuBjEcT: unsubscribe request\\n\\nThanks.\\n``` | 200 | • `email` = `casey.{{uid}}@example.com` (parser treats “fRoM” as **From**).<br>• `unsubscribe` is **true**. |\n| 9 | T09 | Unsubscribe Cue Only in Subject | POST `/decideUnsubscribe` | **Headers**: `Content-Type: text/plain; charset=utf-8`<br>**Body**:<br>```\\nFrom: Dana <dana.{{uid}}@example.com>\\nSubject: Please UNSUBSCRIBE me now\\n\\nNo further comment.\\n``` | 200 | • `email` = `dana.{{uid}}@example.com`.<br>• `unsubscribe` is **true** (service scans subject as well as body). |\n|10| T10 | Wrong Content‑Type | POST `/decideUnsubscribe` | **Headers**: `Content-Type: application/json`<br>**Body**: `{ \"dummy\": \"value\" }` | 415 (Unsupported Media Type) | • Error message states that only `text/plain` is accepted. |\n\n### General Notes for Implementation\n* **Unique identifiers** (`{{uid}}`) should be generated per test run (e.g., UUID4) to avoid collisions when the service stores or logs email addresses.\n* All requests must include the `charset=utf-8` parameter when the body is UTF‑8; omission is acceptable if the default is UTF‑8, but the test explicitly sets it for clarity.\n* For **T05**, the repeated filler text can be generated programmatically; the exact size is not critical as long as it approaches the service’s typical payload limit (≈ 1 MiB) to test boundary handling.\n* **Semantic assertions** focus on the meaning of the response (correct email extraction, correct unsubscribe decision, proper error reporting) rather than merely checking status codes.\n* Tests are **stateless** except T07, which verifies deterministic output on repeated identical inputs. No external persistence is required.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence from the draft |\n|--------------------------|--------------------------|\n| **Clear, reproducible test data** – uses a `{{uid}}` placeholder to guarantee unique e‑mail addresses per run. | T01‑T09, T07, T08 |\n| **Positive‑path coverage** – verifies both “unsubscribe” and “keep‑subscribed” decisions. | T01, T02 |\n| **Basic validation of required fields** – checks missing `From` header and empty payload. | T03, T04 |\n| **Content‑type enforcement** – validates correct handling of `text/plain` and rejects `application/json`. | T06, T10 |\n| **Boundary‑size test** – pushes a ~1 MiB payload to verify that the service can handle large messages. | T05 |\n| **Idempotency check** – repeats the same request to confirm deterministic output. | T07 |\n| **Header‑case insensitivity** – ensures the parser follows RFC 5322 rules. | T08 |\n| **Semantic assertions** – go beyond status‑code checks and verify extracted e‑mail address and unsubscribe decision. | All tests |\n\nOverall the plan is well‑structured, each test is uniquely identified, and the “Semantic Assertions” column makes the intent explicit.\n\n---\n\n**2) High‑Risk Gaps**  \n*(Missing or insufficient coverage that could let a critical defect slip through.)*\n\n| Gap | Why it’s critical | Affected test IDs (or lack thereof) |\n|-----|-------------------|--------------------------------------|\n| **Malformed MIME / multipart handling** – the service receives raw RFC‑822 messages; the plan only sends a single‑part plain‑text body. Real e‑mails often contain `multipart/alternative`, `multipart/related`, encoded parts, boundaries, etc. If the parser crashes on malformed boundaries or unexpected parts, the API will be unusable. | **No test** covering multipart, quoted‑printable, base64, or broken boundaries. |\n| **Encoded‑word (RFC 2047) headers** – subjects or `From` fields may be encoded (`=?UTF-8?B?...?=`). The current tests only use plain ASCII. Failure to decode these correctly will produce wrong e‑mail extraction or missed “unsubscribe” cues. | **Missing** – none of T01‑T10 use encoded words. |\n| **Unsupported charset handling** – T06 expects a 400 for ISO‑8859‑1, but the spec does **not** define how unsupported charsets should be reported. The service might silently fallback to UTF‑8 or return 415. The test assumes a particular behaviour without confirming the contract. | T06 |\n| **Rate‑limiting / DoS protection** – a public endpoint can be abused. No test simulates rapid fire requests or bursts that exceed any configured limit. | **Missing** – no test for throttling. |\n| **Concurrent request handling** – the service may have race conditions when processing many requests in parallel (e.g., shared caches, global state). No concurrency test. | **Missing** – no parallel execution test. |\n| **Payload‑size overflow** – T05 stops at ~1 MiB, but the service may have a lower hard limit (e.g., 512 KB) or a higher one (e.g., 5 MiB). There is no test that exceeds the limit to verify proper 413 (Payload Too Large) handling. | **Missing** – no “oversize” test. |\n| **Security‑related injection** – an attacker could embed JSON‑like strings, script tags, or command‑injection patterns in the body. The plan never checks that the service sanitises or safely logs the content. | **Missing** – no malicious‑payload test. |\n| **Missing `Content-Type` header** – the spec says the request body must be `text/plain`, but the plan only tests a wrong media type (T10). It does not test the case where the header is omitted entirely. | **Missing** – no test for absent `Content-Type`. |\n| **Accept header negotiation** – the API returns JSON, but the plan never sends an `Accept` header (or sends a wrong one) to verify proper content‑negotiation handling. | **Missing** – no test for `Accept`. |\n| **Error‑code contract mismatch** – the plan assumes 400 for missing `From` (T03) and empty payload (T04), but the OpenAPI spec does not define error responses at all. If the implementation returns 200 with an error field, the test will incorrectly fail. | T03, T04, T06, T10 |\n\n---\n\n**3) Medium‑Risk Gaps**  \n*(Important but less likely to cause a total service failure.)*\n\n| Gap | Impact | Suggested test IDs to add/extend |\n|-----|--------|----------------------------------|\n| **Missing `Subject` header** – some e‑mails have no subject; the service should still parse the address and decide based on body. | Could cause `null` subject handling bugs. | New test **T11**. |\n| **Multiple `From` headers** – malformed messages may contain duplicate `From` fields. The parser must pick the first, last, or reject. | Ambiguous address extraction. | New test **T12**. |\n| **`From` header with quoted‑string or angle‑bracket variations** (e.g., `\"Alice Smith\" <alice@example.com>` or `alice@example.com`). | Parser may mis‑extract address. | Extend T01/T02 with variations or add **T13**. |\n| **Unicode characters in the e‑mail address** (e.g., `ålice@exämple.com`). | Internationalized e‑mail support. | New test **T14**. |\n| **Line‑ending variations** (`\\r\\n` vs `\\n`). Real SMTP messages use CRLF; the plan only uses LF. | Could break header parsing on strict parsers. | New test **T15**. |\n| **Empty body but valid headers** – the service should still decide (likely “keep subscribed”). | Edge case for body‑only cue detection. | Extend T04 or add **T16**. |\n| **HTML‑only part** – a multipart message where the plain‑text part is missing, only `text/html`. The service may need to strip HTML or treat it as no cue. | Missed unsubscribe detection. | New test **T17**. |\n| **Quoted‑Printable / Base64 encoded bodies** – the plan sends plain UTF‑8 text only. Real e‑mails often encode the body. | Decoding bugs. | New test **T18**. |\n| **`Reply-To` header present but `From` missing** – some clients send only `Reply-To`. The spec requires `From`, but the service should return a clear error. | Validation robustness. | New test **T19**. |\n| **`To` header missing** – not required for decision but may be parsed; ensure no crash. | Potential null‑pointer. | New test **T20**. |\n| **False‑positive cue detection** – the word “unsubscribe” appears inside quoted text or a URL (`http://example.com/unsubscribe.html`). The service should only treat it as a cue when it appears in the user’s free‑form text, not inside a quoted block. | Over‑aggressive unsubscribes. | New test **T21**. |\n| **Large number of headers** – e.g., 200 custom `X-` headers. Could cause header‑buffer overflow or performance degradation. | Resource‑exhaustion. | New test **T22**. |\n| **Missing charset parameter but body is UTF‑8** – the spec says charset is required, but many clients omit it. The service should default to UTF‑8. | Compatibility issue. | New test **T23**. |\n| **Incorrect boolean representation** – the OpenAPI schema defines a JSON boolean (`true`/`false`). The plan’s example uses `True`. Verify that the service returns proper JSON booleans. | API contract violation. | Add assertion to all tests (e.g., `type(response.json().unsubscribe) == bool`). |\n| **Logging / audit‑trail exposure** – not a functional test, but a security audit should verify that e‑mail contents are not logged in plain text. | Data‑leak risk. | Add a **non‑functional** test or manual check. |\n\n---\n\n**4) Actionable Fixes**\n\nBelow are concrete, test‑case‑level actions that close the gaps identified above.  \n*Use the same table format as the draft (add new rows or modify existing ones).*\n\n| # | Test ID | Short Name | Method & Path | Concrete Request (Headers / Body) | Expected HTTP Status | Semantic / Non‑functional Assertions |\n|---|---------|------------|---------------|-----------------------------------|----------------------|--------------------------------------|\n| 11 | **T11** | Missing Subject | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: no.subj <nosubj.{{uid}}@example.com>\\n\\nPlease unsubscribe.\\n``` | 200 | `email` = `nosubj.{{uid}}@example.com`<br>`unsubscribe` = **true** |\n| 12 | **T12** | Duplicate From Header | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: first <first.{{uid}}@example.com>\\nFrom: second <second.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\nRemove me.\\n``` | 400 (or 200 with deterministic rule) | **If 400** – error mentions “multiple From headers”.<br>**If 200** – `email` must equal the *first* header (`first.{{uid}}@example.com`). |\n| 13 | **T13** | Quoted‑String From | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: \\\"Alice Smith\\\" <alice.smith.{{uid}}@example.com>\\nSubject: Unsubscribe\\n\\nThanks.\\n``` | 200 | `email` = `alice.smith.{{uid}}@example.com`<br>`unsubscribe` = **true** |\n| 14 | **T14** | Internationalized Address | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body (UTF‑8):<br>```\\nFrom: Ålice <ålice.{{uid}}@exämple.com>\\nSubject: unsubscribe\\n\\nPlease stop.\\n``` | 200 | `email` = `ålice.{{uid}}@exämple.com` (preserve Unicode) |\n| 15 | **T15** | CRLF Line Endings | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body (use `\\r\\n` after each header line):<br>```\\r\\nFrom: crlf <crlf.{{uid}}@example.com>\\r\\nSubject: Unsubscribe\\r\\n\\r\\nBody.\\r\\n``` | 200 | `email` = `crlf.{{uid}}@example.com` |\n| 16 | **T16** | Empty Body, Valid Headers | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: empty.body <empty.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\n``` | 200 | `email` = `empty.{{uid}}@example.com`<br>`unsubscribe` = **true** (cue from subject) |\n| 17 | **T17** | HTML‑Only Part | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body (multipart/alternative, only HTML):<br>```\\nFrom: htmlonly <html.{{uid}}@example.com>\\nSubject: Re: newsletter\\nMIME-Version: 1.0\\nContent-Type: multipart/alternative; boundary=\\\"B\\\"\\n\\n--B\\nContent-Type: text/html; charset=\\\"UTF-8\\\"\\n\\n<div>Unsubscribe me please</div>\\n--B--\\n``` | 200 | `email` = `html.{{uid}}@example.com`<br>`unsubscribe` = **true** (service must decode HTML text) |\n| 18 | **T18** | Quoted‑Printable Body | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body (raw bytes, quoted‑printable):<br>```\\nFrom: qp <qp.{{uid}}@example.com>\\nSubject: unsubscribe\\nContent-Transfer-Encoding: quoted-printable\\n\\nPlease=20=0Aunsubscribe=20me.\\n``` | 200 | `email` = `qp.{{uid}}@example.com`<br>`unsubscribe` = **true** |\n| 19 | **T19** | Reply‑To Only (Missing From) | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nReply-To: rto <rto.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\nPlease remove.\\n``` | 400 | Error mentions “From header required”. |\n| 20 | **T20** | No To Header | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: notto <notto.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\nRemove me.\\n``` | 200 | `email` = `notto.{{uid}}@example.com` |\n| 21 | **T21** | Unsubscribe Inside Quoted Text | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: falsepos <false.{{uid}}@example.com>\\nSubject: Re: your email\\n\\n> Please unsubscribe me\\n\\nNo action needed.\\n``` | 200 | `unsubscribe` = **false** (service must ignore quoted‑reply lines). |\n| 22 | **T22** | Many Custom Headers | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body (generate 200 `X-Test-<n>` headers, then normal `From`/`Subject`):<br>```\\nX-Test-1: a\\nX-Test-2: b\\n…\\nX-Test-200: zz\\nFrom: many <many.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\nPlease.\\n``` | 200 | `email` = `many.{{uid}}@example.com`<br>Processing time < 2 s (no degradation). |\n| 23 | **T23** | Missing Charset Parameter (UTF‑8 body) | POST `/decideUnsubscribe` | Header: `Content-Type: text/plain` (no `charset`)<br>Body (UTF‑8): same as T01 | 200 | Service defaults to UTF‑8; `email` and `unsubscribe` correct. |\n| 24 | **T24** | Oversized Payload (> 2 MiB) | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body: same pattern as T05 but repeat until size ≈ 2 MiB | 413 (Payload Too Large) | Error message mentions size limit. |\n| 25 | **T25** | Rate‑Limit Exceeded | POST `/decideUnsubscribe` (send 101 requests within 1 second) | Same valid body as T02 | 429 (Too Many Requests) on the 101st request | `Retry-After` header present. |\n| 26 | **T26** | Concurrent Load (10 parallel requests) | POST `/decideUnsubscribe` (10 threads, each with distinct UID) | Same as T01 but parallel | All 200 | No race‑condition errors; responses independent. |\n| 27 | **T27** | Malformed MIME Boundary | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: broken <broken.{{uid}}@example.com>\\nSubject: unsubscribe\\nMIME-Version: 1.0\\nContent-Type: multipart/mixed; boundary=\\\"BAD\\\"\\n\\n--WRONG\\nContent-Type: text/plain\\n\\nHello\\n--WRONG--\\n``` | 400 | Error mentions “invalid MIME boundary”. |\n| 28 | **T28** | Unsupported Media‑Type (no `Content-Type` header) | POST `/decideUnsubscribe` (no header) | Body: same as T01 | 415 | Error states “Content-Type header required”. |\n| 29 | **T29** | Wrong `Accept` Header | POST `/decideUnsubscribe`<br>`Accept: application/xml` | Body: same as T01 | 406 (Not Acceptable) *or* 200 with JSON (if service ignores Accept) – test must assert the contract. |\n| 30 | **T30** | Boolean JSON Format | POST `/decideUnsubscribe` | Body: same as T01 | 200 | Verify `type(response.json()[\"unsubscribe\"]) is bool` (i.e., `true`/`false`, not `\"True\"`). |\n| 31 | **T31** | Security – Script Injection in Body | POST `/decideUnsubscribe` | `Content-Type: text/plain; charset=utf-8`<br>Body:<br>```\\nFrom: attacker <attacker.{{uid}}@example.com>\\nSubject: unsubscribe\\n\\n<script>alert('xss');</script>\\n``` | 200 | Service returns correct JSON **without** executing or reflecting the script. (Manual inspection of logs / response body). |\n| 32 | **T32** | Logging‑Privacy Check (non‑functional) | *Manual* | Send a normal request (e.g., T01) and inspect server logs. | – | Verify that raw e‑mail body is **not** logged in clear text; only metadata (UID, status) appears. |\n\n**Additional Recommendations**\n\n1. **Document Expected Error Schema** – extend the OpenAPI spec with `400`, `413`, `415`, `429`, `406` response bodies (e.g., `{ \"detail\": \"string\" }`). This will make the assertions in T03‑T06, T24‑T29 deterministic.\n\n2. **Add a “Performance Baseline” test** – a single request with a 100 KB payload measured under load (e.g., < 200 ms). This gives a reference for T05, T22, T26.\n\n3. **Automate Idempotency Verification** – after T07, query any auxiliary endpoint (if exists) that reports processed message IDs to ensure no duplicate side‑effects.\n\n4. **Include a “Schema Validation” step** – after each successful response, run a JSON‑schema validator against the OpenAPI response schema to catch type mismatches (e.g., boolean vs string).\n\n5. **Version the test data generator** – keep the `{{uid}}` generation logic in a shared library so that all tests use the same format and can be reproduced in CI.\n\n---\n\n**Summary**\n\nThe draft test plan provides a solid foundation (positive paths, basic validation, content‑type checks). However, it omits many real‑world e‑mail complexities, security considerations, and non‑functional requirements. By adding the high‑risk tests (malformed MIME, encoded‑word handling, rate‑limit, concurrency, oversized payload, charset handling, missing headers) and the medium‑risk tests (quoted‑printable, HTML‑only, Unicode addresses, false‑positive cues, etc.), the test suite will become comprehensive enough to give confidence that **UnsubscribeApp** behaves correctly under production‑like conditions and adheres to its contract.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_unsubscribe",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "unsubscribe decision when keyword appears in subject and body",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert data[\"unsubscribe\"] is True",
+            "assert isinstance(data[\"unsubscribe\"], bool)"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "happy_path_keep_subscribed",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "keep‑subscribed decision when no unsubscribe cue is present",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert data[\"unsubscribe\"] is False",
+            "assert isinstance(data[\"unsubscribe\"], bool)"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "missing_from_header",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "negative",
+          "focus": "reject request lacking a From header",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "Subject: Unsubscribe request\n\nPlease remove me."
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"detail\" in data"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "malformed_mime_boundary",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "negative",
+          "focus": "detect invalid MIME multipart boundary",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert \"detail\" in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "encoded_word_from_header",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "decode RFC2047 encoded From header and detect unsubscribe cue",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert data[\"unsubscribe\"] is True"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "oversized_payload",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "negative",
+          "focus": "reject payload larger than allowed limit",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__LARGE_PAYLOAD__"
+          },
+          "expected_status": [
+            413
+          ],
+          "assertions": [
+            "assert \"detail\" in data"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "rate_limit_exceeded",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "receive 429 when request rate exceeds server limits",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8",
+              "X-Rate-Limit-Test": "exceed"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert \"detail\" in data",
+            "assert \"Retry-After\" in response.headers"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "concurrent_requests",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "process multiple parallel requests without interference",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert data[\"unsubscribe\"] is True"
+          ]
+        },
+        {
+          "id": "T09",
+          "name": "boolean_json_format",
+          "method": "POST",
+          "path": "/decideUnsubscribe",
+          "scenario_kind": "positive",
+          "focus": "ensure unsubscribe field is a proper JSON boolean",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "text/plain; charset=utf-8"
+            },
+            "cookies": {},
+            "body": "__UNIQUE_EMAIL__"
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert isinstance(data[\"unsubscribe\"], bool)",
+            "assert data[\"unsubscribe\"] is True"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\Unsubscribe-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

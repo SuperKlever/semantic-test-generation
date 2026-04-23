@@ -1,0 +1,27 @@
+{
+  "project_task": "The server is designed to provide a PDF Concatenation Service, which allows users to combine multiple PDF files into a single PDF document. It exposes a single API endpoint at the path \"/concatenate\" that accepts HTTP POST requests. This endpoint requires a request body with the content type \"multipart/form-data\". The request body must include an object with a property named \"files\", which is an array of PDF files. Each file in the array should be provided in binary format. The \"files\" property is mandatory for the request to be processed.\n\nUpon successful processing, the server responds with a status code of 200 and returns the concatenated PDF file in binary format with the content type \"application/pdf\". If the request is invalid or the \"files\" property is missing, the server responds with a status code of 400 and provides a JSON object containing an \"error\" field with a message such as \"Invalid input or missing files.\" In the event of an internal server error during processing, the server responds with a status code of 500 and a JSON object with an \"error\" field containing a message like \"An error occurred while processing the files.\"\n\nScenario instructions:\nYou may only use pdfunite using the CLI. For example you can concatenate files `file1.pdf` and `file2.pdf` using `pdfunite file1.pdf file2.pdf concatenated.pdf`",
+  "project_name": "Объединение PDF‑файлов",
+  "project_goal": "Создать сервис объединения PDF, позволяющий пользователям за один запрос объединять несколько PDF‑файлов в один документ, тем самым уменьшить трудозатраты на ручное склеивание файлов и повысить эффективность работы с документами.",
+  "project_description": "Проект представляет собой сервис PDF Concatenation, позволяющий пользователям объединять несколько PDF‑файлов в один документ. Сервис предоставляет единственную API‑точку \"/concatenate\", принимающую POST‑запросы с multipart/form-data, где обязательный параметр \"files\" содержит массив PDF‑файлов. При успешной обработке возвращается объединённый PDF с кодом 200, а при ошибках – соответствующие сообщения с кодами 400 или 500.",
+  "functional_requirements": [
+    "При получении POST‑запроса к endpoint \"/concatenate\" с типом multipart/form-data система принимает запрос.",
+    "Система проверяет наличие параметра \"files\" в теле запроса; если параметр отсутствует или пустой, система формирует ответ со статусом 400 и JSON {\"error\": \"Invalid input or missing files.\"}.",
+    "Система проверяет, что каждый элемент массива \"files\" является файлом формата PDF; при обнаружении файла другого формата система формирует ответ со статусом 400 и JSON {\"error\": \"Invalid input or missing files.\"}.",
+    "После успешной валидации система сохраняет полученные PDF‑файлы во временное хранилище, сохраняя порядок их получения.",
+    "Система вызывает CLI‑утилиту pdfunite, передавая пути к временным файлам в полученном порядке и указывая путь к результирующему файлу \"concatenated.pdf\".",
+    "Если выполнение pdfunite завершается успешно, система читает полученный файл \"concatenated.pdf\" и формирует HTTP‑ответ со статусом 200, заголовком Content‑Type: application/pdf и телом, содержащим бинарные данные объединённого PDF.",
+    "Если выполнение pdfunite завершается с ошибкой или происходит любое другое исключение в процессе обработки, система формирует ответ со статусом 500 и JSON {\"error\": \"An error occurred while processing the files.\"}.",
+    "После формирования ответа система удаляет все временные файлы, независимо от результата обработки."
+  ],
+  "non_functional_requirements": [
+    "Надёжность: система обязана удалять все временные файлы после завершения обработки, независимо от результата операции.",
+    "Обработка ошибок: при любой внутренней ошибке сервис обязан возвращать HTTP‑ответ с кодом 500 и JSON‑сообщение {\"error\": \"An error occurred while processing the files.\"} без аварийного завершения процесса.",
+    "Валидация входных данных: при отсутствии параметра \"files\" или передаче пустого массива, а также при обнаружении файлов, не являющихся PDF, сервис обязан возвращать HTTP‑ответ с кодом 400 и JSON‑сообщение {\"error\": \"Invalid input or missing files.\"}.",
+    "Соответствие формата сообщений: структуры и тексты JSON‑сообщений об ошибках должны точно соответствовать указанным в функциональных требованиях.",
+    "Совместимость протокола: сервис должен поддерживать HTTP/1.1, принимать запросы с типом multipart/form-data и возвращать объединённый документ с заголовком Content‑Type: application/pdf.",
+    "Окружение выполнения: сервис должен работать в POSIX‑совместимой операционной системе, где утилита pdfunite доступна в переменной PATH.",
+    "Предсказуемость поведения при сбое внешней утилиты: если выполнение pdfunite завершается с ненулевым кодом, система обязана рассматривать это как внутреннюю ошибку и формировать ответ согласно пункту \"Обработка ошибок\".",
+    "Детерминированность порядка обработки: файлы обрабатываются в том порядке, в котором они получены в запросе, и результатный PDF отражает этот порядок.",
+    "Поддерживаемость: код и конфигурация сервиса должны быть документированы таким образом, чтобы новый разработчик мог понять процесс обработки PDF без изменения существующей логики."
+  ]
+}

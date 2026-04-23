@@ -1,0 +1,29 @@
+{
+  "project_task": "The server's purpose is to manage user click data by allowing the registration and retrieval of clicks. It exposes two API endpoints.\n\nThe first endpoint is a POST request to \"/click\" which registers a user's click in the database. If the request is successful, it responds with a status code of 201 indicating that the click was registered successfully. If the request is invalid, it responds with a status code of 400.\n\nThe second endpoint is a GET request to \"/clicks\" which retrieves clicks based on a specified date filter. This endpoint requires two query parameters: \"date\" and \"direction\". The \"date\" parameter is a string in the date format, for example, \"2022-01-01\", and it specifies the date to filter the clicks. The \"direction\" parameter is a string that specifies the filter condition and can be one of the following: \"<\", \">\", \"<=\", or \">=\". This parameter determines whether to retrieve clicks before, after, before or at, or after the specified date. If the request is successful, it responds with a status code of 200 and returns a JSON array of click objects. Each click object contains an \"id\" field, which is a string representing the unique identifier for the click, and a \"timestamp\" field, which is a string in date-time format representing the time the click occurred. If the request is invalid, it responds with a status code of 400, and if no clicks are found, it responds with a status code of 404.",
+  "project_name": "Отслеживание кликов по дате",
+  "project_goal": "Создать сервис, который централизованно собирает данные о кликах пользователей и предоставляет их через API, упрощая регистрацию кликов и ускоряя получение кликов по дате, чтобы повысить эффективность анализа поведения пользователей и улучшить процесс принятия решений на основе этих данных.",
+  "project_description": "Проект представляет собой сервер, предназначенный для управления данными о кликах пользователей. Он предоставляет API с двумя эндпоинтами: POST \"/click\" для регистрации клика и GET \"/clicks\" для получения кликов по фильтру даты и направления (\"<\", \">\", \"<=\", \">=\"). В ответе возвращается массив объектов кликов, содержащих поля \"id\" и \"timestamp\".",
+  "functional_requirements": [
+    "При получении HTTP‑запроса POST к пути \"/click\" система проверяет наличие и корректность тела запроса, которое должно содержать необходимые данные для регистрации клика.",
+    "Если тело запроса POST \"/click\" прошло валидацию, система генерирует уникальный строковый идентификатор id и сохраняет запись клика с полями id и текущим timestamp в базе данных.",
+    "После успешного сохранения записи система формирует HTTP‑ответ со статус‑кодом 201 (Created) без тела ответа.",
+    "Если запрос POST \"/click\" содержит некорректные или отсутствующие данные, система формирует HTTP‑ответ со статус‑кодом 400 (Bad Request) и описанием ошибки в теле ответа.",
+    "При получении HTTP‑запроса GET к пути \"/clicks\" система проверяет наличие обязательных параметров запроса date и direction.",
+    "Параметр date должен быть строкой, соответствующей формату даты ISO‑8601 (например, \"2022-01-01\"); параметр direction должен принимать одно из значений \"<\", \">\", \"<=\", \">=\"; система валидирует эти параметры.",
+    "Если параметры date и direction прошли валидацию, система извлекает из базы данных все записи кликов, у которых значение timestamp удовлетворяет условию сравнения с указанной датой согласно значению direction.",
+    "После выполнения фильтрации система формирует HTTP‑ответ со статус‑кодом 200 (OK) и JSON‑массивом объектов, каждый из которых содержит поля id (строка) и timestamp (строка в формате даты‑времени).",
+    "Если запрос GET \"/clicks\" содержит некорректные параметры (неправильный формат даты или недопустимое значение direction), система формирует HTTP‑ответ со статус‑кодом 400 (Bad Request) и описанием причины ошибки.",
+    "Если после фильтрации не найдено ни одной записи клика, система формирует HTTP‑ответ со статус‑кодом 404 (Not Found) и соответствующим сообщением."
+  ],
+  "non_functional_requirements": [
+    "Все сообщения API, включая описания ошибок, должны быть предоставлены на русском языке.",
+    "При получении некорректных запросов система должна возвращать соответствующий HTTP‑код (400, 404) с русским текстом ошибки и продолжать работу без падения процесса.",
+    "При внутренних ошибках (например, сбой базы данных) система должна фиксировать детали в журнале и возвращать HTTP‑код 500 с русским сообщением об ошибке.",
+    "Регистрация клика должна выполняться в атомарной транзакции, гарантируя, что запись либо полностью сохраняется, либо не сохраняется при возникновении ошибки.",
+    "Поведение системы должно быть детерминированным: при одинаковых входных данных и одинаковом состоянии хранилища результат запроса всегда предсказуем.",
+    "Система должна вести журнал всех входящих HTTP‑запросов и исходящих ответов, фиксируя время, путь, статус и идентификатор запроса.",
+    "Данные кликов должны сохраняться надёжно и быть восстанавливаемыми после сбоя хранилища, обеспечивая долговечность информации.",
+    "При одновременных запросах система должна обеспечивать целостность данных без потери или дублирования записей.",
+    "Система должна обеспечивать приемлемое время отклика для операций POST \"/click\" и GET \"/clicks\", не вызывая заметных задержек для пользователя."
+  ]
+}

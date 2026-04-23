@@ -1,0 +1,254 @@
+﻿{
+  "task_id": "FileSearch-Python-FastAPI",
+  "project_name": "FileSearch",
+  "generated_at": "2026-04-22T10:24:27.185558+00:00",
+  "model": "gpt-oss-120b",
+  "generator": {
+    "codegen_mode": "hybrid",
+    "llm_enabled": true,
+    "strict_validate": true,
+    "max_tests_per_operation": 2,
+    "disable_llm_enrichment": false,
+    "require_llm": true,
+    "repair_attempts": 3,
+    "quality_mode": true
+  },
+  "inputs": {
+    "api_specification": "<source-workspace>\\consolidated_projects\\FileSearch-Python-FastAPI\\project_docs\\api_specification.yaml",
+    "normalized_api_specification": "<source-workspace>\\consolidated_projects\\FileSearch-Python-FastAPI\\project_docs\\api_specification.normalized.yaml",
+    "project_description": "<source-workspace>\\consolidated_projects\\FileSearch-Python-FastAPI\\project_docs\\project_description.json",
+    "selected_description_source": "extended_description"
+  },
+  "pipeline": {
+    "draft_tests_text": "**FileSearch – Semantic Test Plan (FastAPI)**  \n\n| # | Test ID | Short name | Method & Path | Request (JSON body) | Expected HTTP status | Semantic assertions |\n|---|---------|------------|---------------|---------------------|----------------------|----------------------|\n| 1 | **T01** | Happy‑path: filename only (default dir) | POST /search | ```json { \"search_filename\": \"sample.txt\", \"search_content\": null, \"search_dir\": null }``` | 200 | • `files` is an array.<br>• Every element is a string that **starts with** `\"/data\"`.<br>• At least one element ends with `\"/sample.txt\"` (exact filename match).<br>• No element resides outside `/data`. |\n| 2 | **T02** | Happy‑path: content only (default dir) | POST /search | ```json { \"search_content\": \"Hello World\", \"search_filename\": null, \"search_dir\": null }``` | 200 | • `files` is an array of strings beginning with `\"/data\"`.<br>• Each returned file **contains** the literal substring “Hello World” (verified by the server – test asserts that the list is non‑empty if such a file is known to exist).<br>• No duplicate paths. |\n| 3 | **T03** | Intersection of filename + content | POST /search | ```json { \"search_filename\": \"sample.txt\", \"search_content\": \"Hello World\", \"search_dir\": null }``` | 200 | • All returned paths satisfy **both** criteria: filename equals `sample.txt` **and** file content includes “Hello World”.<br>• If no file meets both, `files` may be empty – test asserts that the server does not return unrelated files. |\n| 4 | **T04** | Scoped search_dir (relative) | POST /search | ```json { \"search_filename\": \"song.mp3\", \"search_content\": null, \"search_dir\": \"songs\" }``` | 200 | • Every path starts with `\"/data/songs\"` (the scoped directory).<br>• At least one path ends with `\"/song.mp3\"`.<br>• No path outside `/data/songs` appears. |\n| 5 | **T05** | Non‑existent search_dir → 400 | POST /search | ```json { \"search_dir\": \"does_not_exist\", \"search_filename\": null, \"search_content\": null }``` | 400 | • Response body contains an error description (optional).<br>• No `files` field is present. |\n| 6 | **T06** | Invalid type for search_content | POST /search | ```json { \"search_content\": 12345, \"search_filename\": null, \"search_dir\": null }``` | 400 | • Server rejects the request due to schema violation.<br>• Error message mentions type mismatch. |\n| 7 | **T07** | Large‑size search_content (boundary) | POST /search | ```json { \"search_content\": \"<10 KB‑string>\", \"search_filename\": null, \"search_dir\": null }``` *(replace `<10 KB‑string>` with a generated 10 KB random alphanumeric string)* | 200 | • Request is processed without timeout or memory error.<br>• `files` array is returned (may be empty if no file contains that exact string). |\n| 8 | **T08** | Idempotent repeat request | POST /search | ```json { \"search_filename\": \"sample.txt\", \"search_content\": null, \"search_dir\": null }``` (sent twice, back‑to‑back) | 200 (both) | • The two responses are **byte‑wise identical** (same JSON ordering, same `files` list).<br>• No side‑effects observed (e.g., no new entries in logs indicating state change). |\n| 9 | **T09** | Path‑traversal attempt in search_dir | POST /search | ```json { \"search_dir\": \"../../etc\", \"search_filename\": null, \"search_content\": null }``` | 400 | • Server detects unsafe path and rejects the request.<br>• No file paths outside `/data` are returned. |\n|10| **T10** | All parameters null → full catalog | POST /search | ```json { \"search_filename\": null, \"search_content\": null, \"search_dir\": null }``` | 200 | • `files` is an array containing **all** files under `/data` (test can verify that the count matches a known fixture or that every path starts with `\"/data\"`).<br>• No duplicate entries. |\n\n### Notes for Implementation  \n\n* **Unique test identities** – The filenames used (`sample.txt`, `song.mp3`) should correspond to fixture files that are created once per test suite run (e.g., in a temporary `/data` hierarchy). Their names are unique enough to avoid collisions across parallel runs.  \n* **Realistic payloads** – All strings are plain UTF‑8; the large‑content test uses a deterministic 10 KB string (e.g., repeat `\"A\"` 10 000 times) to avoid randomness.  \n* **Boundary handling** – Tests T05‑T09 verify that the service validates `search_dir` existence, type safety, length limits, idempotency, and security (directory traversal).  \n* **Semantic focus** – Assertions go beyond status codes: they check path prefixes, filename matches, content‑based expectations, response stability, and proper error reporting.  \n* **Execution order** – Tests are independent; any required fixture files must be present before the suite runs. Clean‑up is not needed because the API is read‑only.  \n\n---  \n\n**End of Test Plan**.",
+    "critique_text": "**1) Strengths**\n\n| What the plan does well | Evidence in the draft |\n|--------------------------|------------------------|\n| **Clear, atomic test cases** – each row has a single focus (e.g., filename only, content only, traversal). | Test IDs T01‑T10 are well‑named and isolated. |\n| **Semantic assertions** – not just status codes but path prefixes, filename matches, content‑containment, duplicate‑free results. | “Every element is a string that **starts with** `/data`”, “No duplicate paths”. |\n| **Error‑handling coverage** – type mismatch (T06), non‑existent directory (T05), path‑traversal (T09). | Explicit 400 expectations and error‑message checks. |\n| **Boundary / stress check** – 10 KB payload (T07) and idempotency (T08). | “Request is processed without timeout or memory error”. |\n| **Fixture‑aware notes** – mentions creating `sample.txt`, `song.mp3` in a temporary `/data` hierarchy. | “Unique test identities – the filenames used … should correspond to fixture files”. |\n| **Independence & ordering** – each test is declared independent, allowing parallel execution. | “Tests are independent; any required fixture files must be present before the suite runs”. |\n| **Security‑first mindset** – explicit traversal test (T09) and validation of unsafe paths. | “Server detects unsafe path and rejects the request”. |\n\nOverall the plan provides a solid baseline for functional correctness and basic security.\n\n---\n\n**2) High‑risk gaps**  \n*Missing or insufficient tests that could let a critical defect slip into production.*\n\n| Gap | Why it is high risk | Affected test IDs / missing area |\n|-----|---------------------|----------------------------------|\n| **Empty request body / missing required JSON** – the spec says `requestBody: required: true`. The plan never sends a request with no body or with an empty JSON object. The server might accept it and return 200 with an empty list, violating the contract. | Could mask a validation bug that lets malformed clients bypass checks. | **Missing** – no test for “no body” or “{}”. |\n| **Invalid JSON syntax** – malformed JSON (e.g., missing comma, trailing comma) is not covered. A server that crashes (500) instead of returning 400 would be a serious reliability issue. | 500 errors in production are high‑impact. | **Missing** – no test for syntactically invalid payload. |\n| **Absolute `search_dir` handling** – the spec allows a *relative* path, but the implementation may mistakenly accept absolute paths (`/etc`). No test verifies that absolute paths are rejected or safely normalized. | Could lead to directory‑escape or data‑leak. | **Missing** – no test for absolute path like `\"/etc\"` or `\"C:\\\\Windows\"`. |\n| **Path‑normalisation attacks** – encoded traversal (`..%2F..%2Fetc`) or mixed separators (`..\\\\..\\\\etc`). The current traversal test (T09) uses a plain `\"../../etc\"` string only. | Attackers often use URL‑encoded or Windows‑style separators to bypass naïve checks. | **Missing** – no test for encoded or mixed‑separator traversal. |\n| **Large result set / performance** – the plan tests a large *request* payload (10 KB) but not a large *response* (e.g., thousands of matching files). The API could time‑out or OOM when returning many paths. | Performance regressions can cause denial‑of‑service. | **Missing** – no test that forces the server to return >10 k paths. |\n| **Concurrent requests** – no test runs multiple parallel searches. Race conditions in caching, file‑system scanning, or shared mutable state could surface only under concurrency. | Concurrency bugs are hard to detect later. | **Missing** – no parallel‑request test. |\n| **Non‑UTF‑8 / binary content** – `search_content` may contain non‑printable or multi‑byte characters. The plan only uses ASCII strings. | Could break encoding handling or cause false‑positive matches. | **Missing** – no test with Unicode (e.g., emojis) or binary data. |\n| **Empty string vs. `null`** – the spec treats parameters as optional, but does not define the meaning of an empty string (`\"\"`). The plan never sends empty strings. The server might treat `\"\"` as “match everything” or raise an error. | Ambiguity can lead to unexpected filtering or 400 errors. | **Missing** – no test for `search_filename: \"\"` or `search_content: \"\"`. |\n| **Error‑response schema validation** – the plan only checks that “error description (optional)” exists for 400. It does **not** assert a consistent error JSON shape (e.g., `{ \"detail\": \"...\"} `). Inconsistent error payloads make client handling brittle. | Clients may crash or mis‑interpret errors. | **Missing** – no schema validation for 400 bodies. |\n\n---\n\n**3) Medium‑risk gaps**  \n*Important but less likely to cause immediate production failure.*\n\n| Gap | Why it matters | Affected test IDs / missing area |\n|-----|----------------|----------------------------------|\n| **Case‑sensitivity checks** – filenames on Linux are case‑sensitive, but the API may unintentionally perform case‑insensitive matching. No test verifies behavior with `Sample.TXT` vs `sample.txt`. | Could return wrong results on case‑sensitive filesystems. | **Missing** – add a case‑variation test. |\n| **Trailing slash in `search_dir`** – `\"songs/\"` vs `\"songs\"` may be normalized differently. No test covers this nuance. | May cause duplicate results or missed files. | **Missing** – add a test with trailing slash. |\n| **Wildcard / pattern support** – the spec does not mention globbing, but an implementation might mistakenly treat `search_filename` as a pattern. No test ensures literal matching only. | Unexpected matches could leak data. | **Missing** – test with a filename containing `*` or `?`. |\n| **File‑permission restrictions** – files that the process cannot read should be ignored, not cause 500. No test creates a unreadable file under `/data`. | Permission errors could crash the scan. | **Missing** – add a permission‑denied fixture test. |\n| **Large `search_content` beyond typical limits** – 10 KB is a good boundary, but many APIs impose a 1 MB limit. No test pushes the limit higher to verify proper 413/400 handling. | Unexpected 500 or truncation. | **Missing** – add a >1 MB payload test. |\n| **Response ordering guarantees** – the plan asserts byte‑wise identity for idempotency (T08) but does not define whether ordering is required. If ordering changes, the test may flake. | Flaky tests hide real regressions. | **Missing** – clarify ordering expectations or sort before compare. |\n| **Rate‑limiting / throttling** – not part of the spec, but many production services add it. No test checks that rapid repeated calls are handled gracefully. | Could cause 429 bursts that break CI. | **Missing** – optional but useful. |\n| **Logging side‑effects verification** – T08 mentions “no new entries in logs indicating state change”, but the plan does not specify how to capture logs. Without a concrete check, this assertion is ineffective. | Missed state‑change bugs. | **Missing** – need a log‑capture mechanism. |\n| **Cleanup of temporary fixtures** – the notes say “clean‑up is not needed because the API is read‑only”, but some tests (e.g., permission‑denied file) may modify file attributes. No explicit teardown. | Residual state may affect subsequent runs. | **Missing** – add fixture teardown steps. |\n| **Schema validation for successful responses** – the plan checks that `files` is an array and that elements start with `/data`, but does not verify that the JSON conforms exactly to the OpenAPI schema (no extra fields, correct data types). | Clients relying on strict schema may break. | **Missing** – add a schema‑validation step. |\n\n---\n\n**4) Actionable fixes**\n\nBelow are concrete, test‑ID‑oriented actions that close the gaps. New test IDs are suggested (T11‑T20) but you can renumber as needed.\n\n| Fix | Description | Implementation hint |\n|-----|-------------|---------------------|\n| **T11 – Empty request body** | Send `POST /search` with **no body** (or `Content-Type: application/json` and empty payload). Expect **400** and a JSON error object matching the error schema. | `client.post(\"/search\")` without `json=` argument. |\n| **T12 – Empty JSON object** | Send `{}` as body. Expect **400** (since all three fields are optional, the spec technically allows it, but the server should treat it as “full catalog” – decide based on product decision). Document expected behavior and assert accordingly. | `client.post(\"/search\", json={})`. |\n| **T13 – Malformed JSON** | Send a syntactically invalid payload (e.g., `\"{ \\\"search_filename\\\": \\\"sample.txt\\\" \"`). Expect **400** (or **422** if FastAPI’s validation is used). | Use `client.post(..., data='{\"search_filename\": \"sample.txt\"')`. |\n| **T14 – Absolute `search_dir` rejection** | `search_dir: \"/etc\"` (or `\"C:\\\\Windows\"` on Windows). Expect **400** and error message indicating unsafe path. | `client.post(\"/search\", json={\"search_dir\": \"/etc\"})`. |\n| **T15 – Encoded traversal** | `search_dir: \"..%2F..%2Fetc\"` and `\"..\\\\..\\\\etc\"` (mixed separators). Expect **400**. | URL‑decode before sending or send raw string; FastAPI will treat it as literal, but server should normalize and reject. |\n| **T16 – Large result set** | Populate `/data` with **5 000** small text files that all contain the word “benchmark”. Query with `search_content: \"benchmark\"`. Expect **200** and verify that the `files` array length equals 5 000 (or at least >1 000) and that the request completes within a defined timeout (e.g., 5 s). | Use fixture generator in `setup_module`. |\n| **T17 – Concurrent searches** | Fire **10 parallel** `POST /search` requests (e.g., using `asyncio.gather` or a thread pool) with different parameters. All must return **200** and correct semantic assertions. Detect any race‑condition errors (e.g., 500, corrupted JSON). | `asyncio.gather(*[client.post(... ) for _ in range(10)])`. |\n| **T18 – Unicode / binary content** | `search_content` = `\"😀🚀\"` (emoji) and also a binary‑like string `\"\\x00\\xFF\\xFE\"` (encoded as base64 if needed). Ensure the server returns **200** and does not error. If the API is UTF‑8 only, expect **400** with a clear message. | `client.post(..., json={\"search_content\": \"😀🚀\"})`. |\n| **T19 – Empty string vs null** | Two sub‑cases: (a) `search_filename: \"\"` (b) `search_content: \"\"`. Verify that the server treats empty string as “no filter” (i.e., behaves like `null`) **or** returns a 400 with a clear message. Document the chosen contract. | `client.post(..., json={\"search_filename\": \"\"})`. |\n| **T20 – Error‑response schema validation** | For every 400 case (T05‑T09, T11‑T15, T19), assert that the response body matches a defined JSON schema, e.g., `{ \"detail\": string }` (FastAPI default) and contains no extra fields. | Use `jsonschema.validate(response.json(), error_schema)`. |\n| **T21 – Case‑sensitivity check** | Create files `Sample.txt` and `sample.txt`. Query with `search_filename: \"sample.txt\"` and assert that only the exact‑case match is returned (or document that case‑insensitive matching is expected). | Add both files to fixtures, compare results. |\n| **T22 – Trailing‑slash `search_dir`** | `search_dir: \"songs/\"`. Expect same results as `search_dir: \"songs\"` (paths start with `/data/songs`). | Simple duplicate of T04 with slash. |\n| **T23 – Literal‑only filename** | Use a filename containing a wildcard character, e.g., `file*name?.txt`. Verify that the server treats it as a literal string, not a pattern. | Add such a file to fixtures, query, expect exact match. |\n| **T24 – Permission‑denied file** | Create a file under `/data/secret.txt` with mode `0o000`. Ensure the search (e.g., `search_content: \"secret\"`) does **not** cause a 500; the file should be silently omitted or cause a controlled 403‑style error (if defined). | `os.chmod(path, 0)` in fixture setup. |\n| **T25 – Over‑size `search_content`** | Send a 2 MB random string. Expect **413 Payload Too Large** or **400** with a clear limit‑exceeded message. | Generate string with `''.join(random.choices(..., k=2*1024*1024))`. |\n| **T26 – Log‑capture for side‑effects** | Instrument the server (e.g., using `caplog` in pytest) to assert that a repeat request (T08) does not emit “Created temporary index” or similar state‑changing log entries. | `with caplog as log: client.post(...); assert \"index created\" not in log.text`. |\n| **T27 – Response ordering guarantee** | Define that the API must return results **sorted alphabetically**. Add an assertion that the `files` list is sorted; if the spec does not require ordering, modify T08 to sort both responses before byte‑wise comparison. | `assert response.json()[\"files\"] == sorted(response.json()[\"files\"])`. |\n| **T28 – Rate‑limit sanity check** (optional) | Send 100 rapid requests and verify that the server either handles them all (no 429) or returns a consistent 429 after a defined threshold. | Use a loop with short `sleep`. |\n| **T29 – Schema validation for successful 200** | For every 200 test, validate the full response against the OpenAPI `200` schema (no extra fields, correct types). | Use `openapi-core` or `schemathesis` validation. |\n| **T30 – Fixture teardown** | After tests that modify file permissions or create large numbers of files, ensure cleanup (`os.remove`, `shutil.rmtree`, `os.chmod` back to 0o644). | Add `teardown_module` or `pytest.fixture(scope=\"function\", autouse=True)` that restores state. |\n\n**How to integrate the fixes**\n\n1. **Add the new rows** to the test‑plan table (keep the same column layout).  \n2. **Group tests** by category (validation, security, performance, robustness) to make the plan easier to read.  \n3. **Document the expected contract** for ambiguous cases (empty string, case sensitivity, ordering) in a “Specification Clarifications” section so reviewers know the intended behavior.  \n4. **Automate schema validation** (T20, T29) using a single helper that loads the OpenAPI spec and validates every response; this eliminates duplicated assertions.  \n5. **Provide fixture scripts** (e.g., `setup_test_data.py`) that create the required directory tree, set permissions, and generate large‑file sets. Reference the script in a “Test Data Preparation” note.  \n6. **Add a “Cleanup” step** to the notes to guarantee that permission changes or massive file creations do not leak between CI runs.  \n\nImplementing these fixes will close the critical validation, security, and performance gaps, raise the overall test coverage to a production‑ready level, and give the QA team concrete, repeatable checks for future regressions.",
+    "final_tests_json": {
+      "tests": [
+        {
+          "id": "T01",
+          "name": "happy_path_filename",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "search by filename in default directory",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "search_filename": "sample.txt",
+              "search_content": null,
+              "search_dir": null
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert isinstance(data.get('files'), list)",
+            "assert all(isinstance(p, str) for p in data['files'])",
+            "assert all(p.startswith('/data') for p in data['files'])",
+            "assert any(p.endswith('/sample.txt') for p in data['files'])"
+          ]
+        },
+        {
+          "id": "T02",
+          "name": "happy_path_content",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "search by content in default directory",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "search_content": "Hello World",
+              "search_filename": null,
+              "search_dir": null
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert isinstance(data.get('files'), list)",
+            "assert len(data['files']) > 0",
+            "assert all(p.startswith('/data') for p in data['files'])"
+          ]
+        },
+        {
+          "id": "T03",
+          "name": "invalid_type_search_content",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "reject non‑string search_content",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "search_content": 12345,
+              "search_filename": null,
+              "search_dir": null
+            }
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'detail' in data",
+            "assert isinstance(data['detail'], str)"
+          ]
+        },
+        {
+          "id": "T04",
+          "name": "nonexistent_search_dir",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "reject search_dir that does not exist",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "search_dir": "does_not_exist",
+              "search_filename": null,
+              "search_content": null
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert 'detail' in data"
+          ]
+        },
+        {
+          "id": "T05",
+          "name": "encoded_path_traversal",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "reject URL‑encoded directory traversal in search_dir",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": {
+              "search_dir": "..%2F..%2Fetc",
+              "search_filename": null,
+              "search_content": null
+            }
+          },
+          "expected_status": [
+            400
+          ],
+          "assertions": [
+            "assert 'detail' in data"
+          ]
+        },
+        {
+          "id": "T06",
+          "name": "empty_request_body",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "negative",
+          "focus": "reject request with no JSON body",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {},
+            "cookies": {},
+            "body": null
+          },
+          "expected_status": [
+            400,
+            422
+          ],
+          "assertions": [
+            "assert 'detail' in data",
+            "assert isinstance(data['detail'], str)"
+          ]
+        },
+        {
+          "id": "T07",
+          "name": "large_result_set",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "handle search that matches many files",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "search_content": "__COMMON_PHRASE__",
+              "search_filename": null,
+              "search_dir": null
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert isinstance(data.get('files'), list)",
+            "assert all(p.startswith('/data') for p in data['files'])"
+          ]
+        },
+        {
+          "id": "T08",
+          "name": "empty_string_vs_null",
+          "method": "POST",
+          "path": "/search",
+          "scenario_kind": "positive",
+          "focus": "treat empty string as no filter and return full catalog",
+          "request": {
+            "path_parameters": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "cookies": {},
+            "body": {
+              "search_filename": "",
+              "search_content": "",
+              "search_dir": null
+            }
+          },
+          "expected_status": [
+            200
+          ],
+          "assertions": [
+            "assert isinstance(data.get('files'), list)",
+            "assert all(p.startswith('/data') for p in data['files'])"
+          ]
+        }
+      ]
+    }
+  },
+  "outputs": {
+    "test_file": "<source-workspace>\\consolidated_projects\\FileSearch-Python-FastAPI\\generated_tests\\schemathesis_semantic_tests.py"
+  },
+  "validation": {
+    "strict_validation_error": null,
+    "quality_errors": [],
+    "repair_attempts_used": 0
+  },
+  "status": "ok"
+}

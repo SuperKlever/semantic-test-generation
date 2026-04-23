@@ -1,0 +1,28 @@
+openapi: 3.0.3
+info:
+  title: UnsubscribeApp
+  description: UnsubscribeApp provides a simple endpoint to decide whether a user
+    requested to be unsubscribed from a mailing list
+  version: 1.0.11
+paths:
+  /decideUnsubscribe:
+    post:
+      summary: Expects a raw E-Mail from a user (i.e. reply to a mailing list) and
+        returns whether the user should be unsubscribed and the user E-Mail address
+      requestBody:
+        content:
+          text/plain:
+            schema: type:string
+        required: true
+      responses:
+        '200':
+          description: Decision made
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  email:
+                    type: string
+                  unsubscribe:
+                    type: boolean
